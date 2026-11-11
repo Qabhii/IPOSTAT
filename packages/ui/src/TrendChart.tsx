@@ -14,7 +14,26 @@ export interface TrendChartProps {
   width?: number;
   height?: number;
   valueFormatter?: (value: number) => string;
+  /** Formats the first/last x-axis labels (e.g. shorten an ISO timestamp to a date). */
+  labelFormatter?: (label: string) => string;
+  /** `dark` for use on navy (ink) surfaces, `light` for paper/white surfaces. */
+  tone?: "light" | "dark";
 }
+
+const TONES = {
+  light: {
+    line: "text-brand-700",
+    grid: "text-ink-200",
+    label: "text-ink-600",
+    gap: "text-ink-400",
+  },
+  dark: {
+    line: "text-brand-400",
+    grid: "text-ink-700",
+    label: "text-ink-300",
+    gap: "text-ink-500",
+  },
+} as const;
 
 /**
  * A reusable, dependency-free SVG line chart. Unavailable points create a
@@ -31,6 +50,8 @@ export function TrendChart({
   width = 480,
   height = 160,
   valueFormatter = (value) => String(value),
+  labelFormatter = (label) => label,
+  tone = "light",
 }: TrendChartProps) {
   const titleId = useId();
   const descId = useId();
@@ -48,15 +69,26 @@ export function TrendChart({
     return <EmptyState message="No synthetic data points are available to chart yet." />;
   }
 
-  const padding = 24;
+  const colors = TONES[tone];
+  // Room on the left for value labels and at the bottom for date labels.
+  const padLeft = 56;
+  const padRight = 16;
+  const padTop = 14;
+  const padBottom = 26;
+  const plotBottom = height - padBottom;
   const minValue = Math.min(...available.map((p) => p.value));
   const maxValue = Math.max(...available.map((p) => p.value));
   const valueRange = maxValue - minValue || 1;
 
   const xFor = (index: number) =>
-    points.length <= 1 ? width / 2 : padding + (index / (points.length - 1)) * (width - padding * 2);
+    points.length <= 1
+      ? (padLeft + width - padRight) / 2
+      : padLeft + (index / (points.length - 1)) * (width - padLeft - padRight);
   const yFor = (value: number) =>
-    height - padding - ((value - minValue) / valueRange) * (height - padding * 2);
+    plotBottom - ((value - minValue) / valueRange) * (plotBottom - padTop);
+
+  const firstLabel = points[0]?.label;
+  const lastLabel = points[points.length - 1]?.label;
 
   // Break the polyline into separate segments wherever a value is
   // unavailable or non-finite.
@@ -72,6 +104,8 @@ export function TrendChart({
   });
   if (current.length > 0) segments.push(current);
 
+  const gridValues = [maxValue, (maxValue + minValue) / 2, minValue];
+
   return (
     <svg
       role="img"
@@ -80,34 +114,101 @@ export function TrendChart({
       viewBox={`0 0 ${width} ${height}`}
       width={width}
       height={height}
-      className="max-w-full"
+      className="h-auto w-full max-w-full"
     >
       <title id={titleId}>{title}</title>
       <desc id={descId}>{description}</desc>
-      <line
-        x1={padding}
-        y1={height - padding}
-        x2={width - padding}
-        y2={height - padding}
-        stroke="#e2e8f0"
-        strokeWidth={1}
-      />
+
+      {/* Gridlines with value labels (max, midpoint, min of the observed values). */}
+      {gridValues.map((value, i) => (
+        <g key={`grid-${i}`}>
+          <line
+            className={colors.grid}
+            x1={padLeft}
+            x2={width - padRight}
+            y1={yFor(value)}
+            y2={yFor(value)}
+            stroke="currentColor"
+            strokeWidth={1}
+          />
+          <text
+            className={colors.label}
+            x={padLeft - 8}
+            y={yFor(value)}
+            dy="0.32em"
+            textAnchor="end"
+            fill="currentColor"
+            fontSize={11}
+          >
+            {valueFormatter(value)}
+          </text>
+        </g>
+      ))}
+
+      {/* A dashed marker where an observation is unavailable, so the gap
+          reads as "no observation", never as a plotted zero. */}
+      {points.map((point, index) =>
+        isPlottable(point) ? null : (
+          <line
+            key={`gap-${index}`}
+            className={colors.gap}
+            x1={xFor(index)}
+            x2={xFor(index)}
+            y1={padTop}
+            y2={plotBottom}
+            stroke="currentColor"
+            strokeWidth={1}
+            strokeDasharray="3 3"
+          >
+            <title>{`${point.label}: unavailable`}</title>
+          </line>
+        ),
+      )}
+
       {segments.map((segment, segmentIndex) => (
         <polyline
           key={segmentIndex}
+          className={colors.line}
           points={segment.map((p) => `${p.x},${p.y}`).join(" ")}
           fill="none"
-          stroke="#1d4ed8"
+          stroke="currentColor"
           strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
         />
       ))}
       {points.map((point, index) =>
         !isPlottable(point) ? null : (
-          <circle key={index} cx={xFor(index)} cy={yFor(point.value)} r={3} fill="#1d4ed8">
+          <circle
+            key={index}
+            className={colors.line}
+            cx={xFor(index)}
+            cy={yFor(point.value)}
+            r={3}
+            fill="currentColor"
+          >
             <title>{`${point.label}: ${valueFormatter(point.value)}`}</title>
           </circle>
         ),
       )}
+
+      {firstLabel !== undefined ? (
+        <text className={colors.label} x={xFor(0)} y={height - 6} fill="currentColor" fontSize={11}>
+          {labelFormatter(firstLabel)}
+        </text>
+      ) : null}
+      {lastLabel !== undefined && points.length > 1 ? (
+        <text
+          className={colors.label}
+          x={xFor(points.length - 1)}
+          y={height - 6}
+          textAnchor="end"
+          fill="currentColor"
+          fontSize={11}
+        >
+          {labelFormatter(lastLabel)}
+        </text>
+      ) : null}
     </svg>
   );
 }

@@ -23,7 +23,7 @@ export function FilterBar({ groups }: FilterBarProps) {
     <div className="flex flex-wrap gap-6">
       {groups.map((group) => (
         <fieldset key={group.legend} className="flex flex-col gap-1">
-          <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-600">
+          <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-600">
             {group.legend}
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -32,10 +32,10 @@ export function FilterBar({ groups }: FilterBarProps) {
                 key={option.href}
                 href={option.href}
                 aria-current={option.active ? "true" : undefined}
-                className={`rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                className={`inline-flex min-h-10 items-center rounded-full border px-4 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                   option.active
-                    ? "border-brand-700 bg-brand-700 text-white"
-                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "border-ink-900 bg-ink-900 font-medium text-paper-50"
+                    : "border-paper-300 bg-white text-ink-700 hover:border-ink-300 hover:bg-paper-100"
                 }`}
               >
                 {option.label}

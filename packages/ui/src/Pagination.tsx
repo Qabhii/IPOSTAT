@@ -13,29 +13,29 @@ export function Pagination({ page, totalPages, buildHref }: PaginationProps) {
       {hasPrevious ? (
         <a
           href={buildHref(page - 1)}
-          className="rounded-md border border-slate-300 px-3 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-10 items-center rounded-md border border-ink-300 bg-white px-4 font-medium text-ink-900 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           Previous
         </a>
       ) : (
-        <span aria-disabled="true" className="rounded-md border border-slate-200 px-3 py-1.5 text-slate-600">
+        <span aria-disabled="true" className="inline-flex min-h-10 items-center rounded-md border border-paper-300 px-4 text-ink-600">
           Previous
         </span>
       )}
 
-      <span aria-current="page" className="text-slate-600">
+      <span aria-current="page" className="text-ink-600">
         Page {page} of {totalPages}
       </span>
 
       {hasNext ? (
         <a
           href={buildHref(page + 1)}
-          className="rounded-md border border-slate-300 px-3 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-10 items-center rounded-md border border-ink-300 bg-white px-4 font-medium text-ink-900 hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           Next
         </a>
       ) : (
-        <span aria-disabled="true" className="rounded-md border border-slate-200 px-3 py-1.5 text-slate-600">
+        <span aria-disabled="true" className="inline-flex min-h-10 items-center rounded-md border border-paper-300 px-4 text-ink-600">
           Next
         </span>
       )}

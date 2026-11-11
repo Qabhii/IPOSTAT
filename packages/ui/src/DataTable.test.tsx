@@ -61,4 +61,21 @@ describe("DataTable", () => {
     );
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("enforces a minimum table width by default but not in compact mode", () => {
+    const props = {
+      columns,
+      rows: [{ id: "1", name: "Alpha" }],
+      rowKey: (row: Row) => row.id,
+      caption: "Demo rows",
+      emptyMessage: "No rows",
+    };
+    const { rerender } = render(<DataTable {...props} />);
+    expect(screen.getByRole("table").className).toContain("min-w-[32rem]");
+
+    rerender(<DataTable {...props} compact />);
+    expect(screen.getByRole("table").className).not.toContain("min-w-[32rem]");
+    // Compact keeps the same keyboard-reachable scroll region.
+    expect(screen.getByRole("region", { name: "Demo rows" })).toHaveAttribute("tabIndex", "0");
+  });
 });

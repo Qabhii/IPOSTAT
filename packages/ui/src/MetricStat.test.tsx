@@ -23,4 +23,13 @@ describe("MetricStat", () => {
     const { container } = render(<MetricStat label="Lot size" value="65 shares" isSynthetic />);
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("uses light-on-dark token classes for the dark tone and dark-on-light by default", () => {
+    const { rerender } = render(<MetricStat label="Lot size" value="65 shares" tone="dark" />);
+    expect(screen.getByText("65 shares").className).toContain("text-paper-50");
+    expect(screen.getByText("Lot size").className).toContain("text-ink-300");
+
+    rerender(<MetricStat label="Lot size" value="65 shares" />);
+    expect(screen.getByText("65 shares").className).toContain("text-ink-900");
+  });
 });

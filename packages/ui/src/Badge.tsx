@@ -6,7 +6,7 @@ export interface BadgeProps {
 }
 
 const TONE_CLASSES: Record<NonNullable<BadgeProps["tone"]>, string> = {
-  neutral: "bg-slate-100 text-slate-700",
+  neutral: "bg-ink-50 text-ink-700",
   warning: "bg-amber-100 text-amber-800",
   info: "bg-brand-50 text-brand-800",
 };

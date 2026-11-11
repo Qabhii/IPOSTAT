@@ -17,7 +17,7 @@ describe("SearchInput", () => {
     // (no stylesheet is loaded), so this checks the class is present; the
     // actual rendered contrast is verified in a Playwright test instead.
     render(<SearchInput name="search" label="Search by name" placeholder="e.g. Demo" />);
-    expect(screen.getByLabelText("Search by name").className).toContain("placeholder:text-slate-600");
+    expect(screen.getByLabelText("Search by name").className).toContain("placeholder:text-ink-500");
   });
 
   it("has no detectable accessibility violations", async () => {

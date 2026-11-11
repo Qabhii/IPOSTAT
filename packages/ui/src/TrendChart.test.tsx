@@ -94,4 +94,57 @@ describe("TrendChart", () => {
     );
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("draws a dashed gap marker for an unavailable point, never a circle or a zero-value line", () => {
+    const { container } = render(
+      <TrendChart
+        title="GMP history"
+        description="Synthetic GMP observations over time"
+        points={[
+          { label: "Day 1", value: 10 },
+          { label: "Day 2", value: null },
+          { label: "Day 3", value: 20 },
+        ]}
+      />,
+    );
+    expect(container.querySelectorAll("circle")).toHaveLength(2);
+    const gapMarkers = container.querySelectorAll('line[stroke-dasharray="3 3"]');
+    expect(gapMarkers).toHaveLength(1);
+    expect(gapMarkers[0]?.textContent).toContain("unavailable");
+  });
+
+  it("labels the value axis with formatted max/min and the first/last x labels", () => {
+    const { container } = render(
+      <TrendChart
+        title="GMP history"
+        description="Synthetic GMP observations over time"
+        points={[
+          { label: "2026-11-01T12:00:00+05:30", value: 10 },
+          { label: "2026-11-05T12:00:00+05:30", value: 30 },
+        ]}
+        valueFormatter={(v) => `₹${v}`}
+        labelFormatter={(l) => l.slice(0, 10)}
+      />,
+    );
+    const texts = [...container.querySelectorAll("text")].map((t) => t.textContent);
+    expect(texts).toContain("₹30");
+    expect(texts).toContain("₹10");
+    expect(texts).toContain("2026-11-01");
+    expect(texts).toContain("2026-11-05");
+  });
+
+  it("applies token colour classes for each tone instead of hard-coded colours", () => {
+    const points = [
+      { label: "Day 1", value: 10 },
+      { label: "Day 2", value: 15 },
+    ];
+    const { container, rerender } = render(
+      <TrendChart title="t" description="d" points={points} tone="dark" />,
+    );
+    expect(container.querySelector("polyline")?.getAttribute("class")).toContain("text-brand-400");
+    expect(container.querySelector("polyline")?.getAttribute("stroke")).toBe("currentColor");
+
+    rerender(<TrendChart title="t" description="d" points={points} />);
+    expect(container.querySelector("polyline")?.getAttribute("class")).toContain("text-brand-700");
+  });
 });

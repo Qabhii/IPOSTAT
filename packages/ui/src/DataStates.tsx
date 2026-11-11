@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return (
-    <div role="status" aria-live="polite" className="py-8 text-center text-sm text-slate-600">
+    <div role="status" aria-live="polite" className="py-8 text-center text-sm text-ink-600">
       {label}
     </div>
   );
@@ -15,7 +15,7 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
 
 export function EmptyState({ message }: { message: string }) {
   return (
-    <div role="status" className="py-8 text-center text-sm text-slate-600">
+    <div role="status" className="py-8 text-center text-sm text-ink-600">
       {message}
     </div>
   );
@@ -34,7 +34,7 @@ export function ErrorState({ message }: { message: string }) {
 
 export function StaleDataNotice({ asOf, children }: { asOf: string; children?: ReactNode }) {
   return (
-    <p className="text-xs text-slate-600">
+    <p className="text-xs text-ink-600">
       As of {asOf}
       {children ? <> — {children}</> : null}
     </p>

@@ -129,9 +129,10 @@ test("the search placeholder has a design-system contrast color, not the browser
   const color = await page
     .getByLabel("Search by name")
     .evaluate((el) => window.getComputedStyle(el, "::placeholder").color);
-  // Tailwind's slate-600 is rgb(71, 85, 105); the unstyled browser/Tailwind
-  // preflight default placeholder color is a much lighter gray.
-  expect(color).toBe("rgb(71, 85, 105)");
+  // Design token ink-500 (#4A5D77) is rgb(74, 93, 119): 6.72:1 on the white
+  // input background. The unstyled browser/Tailwind preflight default
+  // placeholder color is a much lighter gray.
+  expect(color).toBe("rgb(74, 93, 119)");
 });
 
 test("the table's scrollable region is keyboard-reachable (M2 additional correction 6)", async ({ page }) => {

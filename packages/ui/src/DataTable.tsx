@@ -14,12 +14,27 @@ export interface DataTableProps<T> {
   rowKey: (row: T, index: number) => string;
   caption: string;
   emptyMessage: string;
+  /**
+   * Tighter padding and no enforced minimum width, for small summary tables
+   * inside cards. The default keeps a 32rem minimum so wide research tables
+   * scroll horizontally on narrow screens instead of crushing their columns.
+   */
+  compact?: boolean;
 }
 
-export function DataTable<T>({ columns, rows, rowKey, caption, emptyMessage }: DataTableProps<T>) {
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  caption,
+  emptyMessage,
+  compact = false,
+}: DataTableProps<T>) {
   if (rows.length === 0) {
     return <EmptyState message={emptyMessage} />;
   }
+
+  const cellPadding = compact ? "py-2 pr-3" : "py-3 pr-4";
 
   return (
     // tabIndex + role="region" + aria-label make the horizontally-scrolling
@@ -28,20 +43,20 @@ export function DataTable<T>({ columns, rows, rowKey, caption, emptyMessage }: D
     // keyboard-only user has no way to reach content that overflows past
     // the visible edge once the table is wider than its container.
     <div
-      className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      className="overflow-x-auto rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       tabIndex={0}
       role="region"
       aria-label={caption}
     >
-      <table className="w-full min-w-[32rem] border-collapse text-sm">
+      <table className={`tabular w-full border-collapse text-sm ${compact ? "" : "min-w-[32rem]"}`}>
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-600">
+          <tr className="border-b border-paper-300 text-left text-xs uppercase tracking-wider text-ink-600">
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
-                className={`py-2 pr-4 font-medium ${column.align === "right" ? "text-right" : "text-left"}`}
+                className={`${cellPadding} font-semibold ${column.align === "right" ? "text-right" : "text-left"}`}
               >
                 {column.header}
               </th>
@@ -50,11 +65,11 @@ export function DataTable<T>({ columns, rows, rowKey, caption, emptyMessage }: D
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={rowKey(row, index)} className="border-b border-slate-100 last:border-0">
+            <tr key={rowKey(row, index)} className="border-b border-paper-200 text-ink-900 last:border-0">
               {columns.map((column) => (
                 <td
                   key={column.key}
-                  className={`py-2 pr-4 ${column.align === "right" ? "text-right" : "text-left"}`}
+                  className={`${cellPadding} ${column.align === "right" ? "text-right" : "text-left"}`}
                 >
                   {column.render(row)}
                 </td>
