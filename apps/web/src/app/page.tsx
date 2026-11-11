@@ -1,5 +1,8 @@
+import Link from "next/link";
 import { SYNTHETIC_IPOS } from "@ipo-stat/contracts";
 import { Badge, Card, SyntheticDataBadge } from "@ipo-stat/ui";
+
+const PREVIEW_COUNT = 3;
 
 export default function LandingPage() {
   return (
@@ -23,14 +26,14 @@ export default function LandingPage() {
       </section>
 
       <section aria-labelledby="preview-heading" className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="preview-heading" className="text-xl font-semibold text-slate-900">
             Sample IPO list (preview)
           </h2>
           <SyntheticDataBadge />
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
-          {SYNTHETIC_IPOS.map((ipo) => (
+          {SYNTHETIC_IPOS.slice(0, PREVIEW_COUNT).map((ipo) => (
             <li key={ipo.id}>
               <Card>
                 <div className="flex items-start justify-between gap-2">
@@ -47,6 +50,12 @@ export default function LandingPage() {
             </li>
           ))}
         </ul>
+        <Link
+          href="/ipos"
+          className="inline-flex items-center rounded-sm text-sm font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          View all IPOs →
+        </Link>
       </section>
     </div>
   );

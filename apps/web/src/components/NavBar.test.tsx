@@ -14,10 +14,15 @@ describe("NavBar", () => {
     expect(screen.getByRole("link", { name: /IPO STAT/ })).toHaveAttribute("href", "/");
   });
 
-  it("marks not-yet-built sections as unavailable rather than linking to dead routes", () => {
+  it("links IPO Explorer to its real route, now that it exists (Milestone 2)", () => {
     render(<NavBar />);
-    expect(screen.getByText("IPO explorer")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /IPO explorer/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "IPO Explorer" })).toHaveAttribute("href", "/ipos");
+  });
+
+  it("still marks the remaining not-yet-built sections as unavailable rather than linking to dead routes", () => {
+    render(<NavBar />);
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Dashboard/ })).not.toBeInTheDocument();
   });
 
   it("has no detectable accessibility violations", async () => {

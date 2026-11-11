@@ -11,7 +11,7 @@ export interface DataTableColumn<T> {
 export interface DataTableProps<T> {
   columns: DataTableColumn<T>[];
   rows: T[];
-  rowKey: (row: T) => string;
+  rowKey: (row: T, index: number) => string;
   caption: string;
   emptyMessage: string;
 }
@@ -39,8 +39,8 @@ export function DataTable<T>({ columns, rows, rowKey, caption, emptyMessage }: D
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-slate-100 last:border-0">
+          {rows.map((row, index) => (
+            <tr key={rowKey(row, index)} className="border-b border-slate-100 last:border-0">
               {columns.map((column) => (
                 <td
                   key={column.key}
