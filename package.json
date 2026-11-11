@@ -1,0 +1,31 @@
+{
+  "name": "ipo-stat",
+  "private": true,
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test && pnpm test:boundaries",
+    "test:boundaries": "node scripts/test-boundaries.mjs"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.18.0",
+    "@typescript-eslint/parser": "^8.18.0",
+    "eslint": "^8.57.1",
+    "eslint-plugin-boundaries": "^4.2.2",
+    "typescript": "^5.7.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": "^8.5.32",
+      "micromatch": "^4.0.8",
+      "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+    }
+  }
+}

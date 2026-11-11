@@ -1,0 +1,111 @@
+# IPO STAT — task register and stage gates
+
+Project status: **STAGE 0 - PLANNING**  
+Product and architecture baseline: **PROPOSED**  
+Stage 1: **APPROVED (Approval A01, 2026-11-11) — frontend UI-shell scope only; see "Proposed stage order" section below, now the active sequence**  
+Stage order: **D20/D21 approved (Approval A01) — the "Proposed stage order" section below is now the active sequence; the prior sequence is retained for history only**
+
+“Documentation complete” means files were prepared and checked, not that their proposals were approved. Engineering review and owner approval are separate fields. Claude is the primary developer; Codex is the independent reviewer. No application work is assigned at Stage 0.
+
+## Stage 0 — planning only
+
+| Task | Owner | Status | Deliverable / evidence |
+| --- | --- | --- | --- |
+| S0-01 | Codex | Documentation complete; owner approval pending | `../AGENTS.md` and `../CLAUDE.md` establish roles, boundaries, and workflow |
+| S0-02 | Codex | Documentation complete; owner approval pending | Product, architecture, security, task, and decision documents |
+| S0-03 | Codex | Documentation consistency review complete | Checked stage/status labels, ownership, approval gates, data restrictions, scope, and RPS claims; no application/testing claim |
+| S0-04 | Human owner | Awaiting approval | Approve or revise identified baseline and initial scope; record decision references and exclusions |
+
+Codex authored the planning baseline and checked its consistency. This is a self-check of documentation, not an independent implementation review or owner approval. No independent application review has occurred because no application exists.
+
+## Proposed stage order (session update, 2026-11-11) — D20/D21 APPROVED (Approval A01)
+
+This reordering was approved by the owner on 2026-11-11 (Approval A01, recorded in `DECISIONS.md`). It supersedes the prior Stage 1–6 numbering below as the active sequence. The P05–P11 phase-gating question flagged for D20 is resolved for Stage 1 specifically as: UI-shell/mocked-data work on P06/P07/P08/P09/P10 is authorized; production backend/data/identity implementation for all of these remains gated exactly as `PRODUCT_SPEC.md` and `AGENTS.md` otherwise require.
+
+### Stage 1 — frontend UI/UX prototype (APPROVED scope, Approval A01)
+
+Scope: responsive frontend UI/UX, design system and reusable components, public landing page, IPO explorer and detail page, an investor SaaS dashboard **UI shell** (P07), an advanced screener **UI shell** (P08), a watchlist/alerts **UI shell** (P09, added by D21), sign-in/sign-up **UI prototypes** (P06, added by D21), and employee/admin **navigation mockups** (P10, added by D21). Synthetic/mocked data only; no backend API, no database, no real identity or session handling, no live query engine, no real RBAC enforcement.
+
+Technology: pnpm workspaces, Next.js + React + TypeScript, Tailwind CSS, modular monorepo (all per Approval A01).
+
+| Task | Intended implementer / reviewer | Dependencies | Proposed deliverable |
+| --- | --- | --- | --- |
+| S1-UI-01 | Claude / Codex | S0-04; D01; D12–D13, D20 | Design system and reusable presentational component library; no backend or API calls |
+| S1-UI-02 | Claude / Codex | S1-UI-01 | Public landing page |
+| S1-UI-03 | Claude / Codex | S1-UI-01 | IPO explorer and detail page against synthetic P02–P04 fixtures |
+| S1-UI-04 | Claude / Codex | S1-UI-01; D20 | Investor dashboard UI shell — static/mocked investor data only, no real accounts, no backend calls |
+| S1-UI-05 | Claude / Codex | S1-UI-01; D20 | Advanced screener UI shell — static/mocked dataset, no live query engine |
+| S1-UI-06 | Claude / Codex | S1-UI-02 through S1-UI-05, S1-UI-07 through S1-UI-09 | Accessibility, responsive-layout, and loading/empty/error/stale-state review evidence across all pages above |
+| S1-UI-07 | Claude / Codex | S1-UI-01; D21 | Sign-in/sign-up UI prototypes — client-side shape validation only, no real backend, no password storage |
+| S1-UI-08 | Claude / Codex | S1-UI-01; D21 | Watchlist and alerts UI shell — static/mocked data only |
+| S1-UI-09 | Claude / Codex | S1-UI-01; D21 | Employee/admin navigation mockup — structure/labels only, no functional privileged actions |
+
+Milestone plan within Stage 1 (per Approval A01): Milestone 1 = project initialization, shared layout/navigation, design system, landing page, synthetic IPO data contracts (covers the start of S1-UI-01/02/03). Later milestones cover S1-UI-03's remaining detail screens, S1-UI-04/05/07/08/09, then S1-UI-06. Each milestone stops for review before the next begins.
+
+Proposed Stage 1 exit: all pages render against synthetic fixtures only; no API, database, or auth code introduced; accessibility and state-handling evidence recorded; Codex review blockers resolved; owner approves before Stage 2.
+
+### Stage 2 — backend engineering and API architecture (proposed)
+
+Scope: backend engineering and API architecture, PostgreSQL and Redis integration, identity/authorization/employee module design, market-data integration planning. This absorbs the prior sequence's Stage 1 (engineering foundation) plus design-level identity/authorization/employee work previously scoped to later stages.
+
+Contradiction flag: `PRODUCT_SPEC.md` scopes P06 (investor auth) to a "subsequent identity milestone" and P10 (employee administration) to "before any employee-controlled live data workflow," both after the initial prototype in the existing phase map. Designing identity/authorization/employee modules here is schema- and contract-level work, not real account creation or a live employee workflow; `AGENTS.md`'s requirement for separate owner approval before real personal/financial data collection, authentication/RBAC trust-boundary changes, and any live employee-controlled workflow remains in force regardless of this stage's numbering.
+
+| Task | Intended implementer / reviewer | Dependencies | Proposed deliverable |
+| --- | --- | --- | --- |
+| S2-01 | Claude / Codex | S0-04; D01–D03, D12–D19 | Finalize foundation contracts and tooling selection; record the module-boundary ESLint configuration (D13), outbox/idempotency shape (D16), and session/identity shape (D17) before closing this task |
+| S2-02 | Claude / Codex | S2-01; explicit package-installation scope | Minimal TypeScript workspace and API entry points; enforce dependency direction via ESLint (D13); no deferred feature modules |
+| S2-03 | Claude / Codex | S2-02 | Lint/type/test checks and synthetic fixture conventions |
+| S2-04 | Claude / Codex | S2-02; D04 before a running database or cache | Schema/migration draft including outbox table (D16) and idempotency-key support; validate with synthetic data only when separately authorized |
+| S2-05 | Claude / Codex | S2-01; D17–D18; D07 | Identity, authorization (central enforcement per D18), and employee/RBAC module design and schema — design-level only; no real account creation or live employee-data workflow without the separate approval `AGENTS.md` requires |
+| S2-06 | Claude / Codex | S2-03 through S2-05 | Backend foundation review, test evidence, documentation update, and proposal for Stage 3 |
+
+Stage 2 approval must explicitly identify whether package installation and local runtime setup are included. No remote service, cost, deployment, live feed, or real data is implied. Local database/cache/worker startup is not authorized by Stage 0 documentation or merely drafting its configuration.
+
+Proposed Stage 2 exit: module boundaries enforced by tooling; relevant local checks pass; synthetic data rules enforced; identity/authorization/employee module design reviewed; Codex review blockers resolved; owner approves before Stage 3.
+
+### Stage 3 — regulated NBFC partner integration (proposed, gated)
+
+Scope unchanged from the existing P11/D11 gating: integration only after a new threat model, authorized-partner verification, and separate legal, security, privacy, and owner approval. Renumbering this as "Stage 3" does not move it earlier in practice and does not imply it follows automatically once Stage 2 completes — D11's approval chain is the actual entry condition, not the stage label.
+
+### Later — performance validation, production security testing, infrastructure, controlled launch (proposed)
+
+Scope unchanged from the prior sequence's Stage 6: capacity workload definition (D09), production security testing, infrastructure decisions, and launch readiness (D10), each requiring its own owner approval. No 10,000 RPS claim without evidence (D19). Listed-stock research, dividend analytics, and licensed-data work (prior Stage 5) remain gated on licensed coverage and calculation methodologies regardless of where they fall in this renumbering.
+
+Security, tests, accessibility, and observability apply throughout approved implementation at every stage above. The owner may further revise this sequencing by explicit decision. No stage transition itself authorizes deployment.
+
+## Prior stage sequence (superseded by the proposed reordering above, pending owner approval of D20)
+
+This sequence remains the recorded baseline unless and until the owner approves the reordering above; it is kept here for traceability, not as a parallel option to execute.
+
+### Stage 1 — proposed engineering foundation
+
+| Task | Intended implementer / reviewer | Dependencies | Proposed deliverable |
+| --- | --- | --- | --- |
+| S1-01 | Claude / Codex | S0-04; D01–D03 | Finalize foundation contracts and tooling selection within the approved architecture; record versions and dependency plan before installing |
+| S1-02 | Claude / Codex | S1-01; explicit package-installation scope | Create minimal TypeScript workspace and web/API entry points; enforce safe dependency direction; no deferred feature modules |
+| S1-03 | Claude / Codex | S1-02 | Configure relevant lint/type/test checks and synthetic fixture conventions; demonstrate local checks |
+| S1-04 | Claude / Codex | S1-02; D04 before a running database or cache | Draft minimal schema/migration and local runtime approach for the approved scope; validate with synthetic data only when separately authorized |
+| S1-05 | Claude / Codex | S1-03 and S1-04 | Foundation review, test evidence, documentation update, and proposal for the next stage |
+
+### Later stages — proposed sequence only
+
+| Stage | Proposed focus | Entry conditions |
+| --- | --- | --- |
+| Stage 2 | P01–P04 synthetic public research prototype | Stage 1 exit; owner approves prototype criteria and scope |
+| Stage 3 | Approved-source ingestion, data quality, freshness, and necessary employee controls | Separate stage approval; D05–D06 and D10; authorized sources and employee access controls before live workflow |
+| Stage 4 | Authentication, dashboard, watchlists, saved filters, opt-in notifications | Separate stage approval; D07–D08 and D10; explicit approval before any real user collection |
+| Stage 5 | Listed-stock research, dividend analytics, advanced screeners | Separate stage approval; licensed coverage and calculation methodologies |
+| Stage 6 | Reliability, capacity benchmarking, release readiness | Separate stage approval; D09–D10; authorized environment and budget; no 10,000 RPS claim without evidence |
+| Future gated work | NBFC partner discovery and possible integration | D11 and separate product/legal/security/partner approvals; no implementation authorization now |
+
+## Task record format
+
+For each implementation assignment record: task ID, approved requirement/decision references, assignee, scope and exclusions, dependencies, acceptance criteria, changed files/purpose, exact checks/results/evidence, Codex reviewer findings and resolution, owner approvals required, and final status. Distinguish `proposed`, `ready`, `assigned`, `in progress`, `in review`, `blocked`, and `done`.
+
+Do not assign a task until its scope and blocking choices are approved. A task is not done while acceptance checks or review blockers remain unresolved. High-risk tasks also need the applicable owner approval; deployment always needs its own approval.
+
+## Current approval request
+
+The owner should approve or revise the specific document baseline, P01–P04 prototype direction, Stage 1 scope, D01–D03, and the package/local-runtime authorization boundaries. D04 must be resolved before S1-04 (or S2-04 under the proposed reordering) runtime work. Later decisions may remain deferred until their dependent tasks. Until the approval is recorded, remain at **STAGE 0 - PLANNING**.
+
+A separate approval is additionally requested for the proposed stage reordering above (D20): whether Stage 1 is the frontend-UI sequence (including P07/P08 UI shells on mocked data) or the prior engineering-foundation sequence, and whether D12–D19 are approved at the decision level recorded in `DECISIONS.md`. Neither this request nor any document edit made in this session marks Stage 1 approved.
