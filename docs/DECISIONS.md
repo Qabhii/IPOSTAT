@@ -81,6 +81,22 @@ Recorded by: Claude, on explicit owner instruction
 
 No external financial provider, auth provider, cloud vendor, queue engine, deployment, or real user data collection is approved by A01.
 
+```text
+Approval ID: A02
+Owner instruction/reference: Chat session instruction, "IPO STAT — MILESTONE 1 ACCEPTANCE", received 2026-11-12
+Date and time zone: 2026-11-12, Asia/Kolkata
+Baseline/version: Commit 0f83eb2 (git repository initialized under A01; this is the exact commit Codex independently verified and approved)
+Decision IDs and exact scope approved:
+  - Owner accepts Stage 1 Milestone 1 as complete at commit 0f83eb2, following Codex's independent verification and approval of that same commit
+  - This is an acceptance of delivered work, not a new architecture or product decision; it does not approve, revise, or supersede D01-D21 or any item already recorded under A01
+Package installation/local runtime permissions, if any: None granted by this approval; A01's existing frontend-only permissions are unchanged
+Excluded actions and unresolved choices: Does not authorize Milestone 2 implementation (planning only was requested); does not authorize backend/database/cache work, external services, real user data, real authentication, financial integrations, or deployment — all remain gated exactly as under A01
+Conditions and next stage gate: Milestone 1 code is complete and must not be modified except through its own scoped task; a Milestone 2 implementation plan (IPO Explorer and Research UI) is to be prepared for owner review; Milestone 2 implementation itself requires separate explicit owner authorization after that plan is reviewed
+Recorded by: Claude, on explicit owner instruction
+```
+
+No application code was changed to record A02; Milestone 1 commit `0f83eb2` is unmodified.
+
 ## Stage 0 consistency review
 
 Historical record of the Stage 0 baseline as Codex reviewed it on 2026-11-11, before Approval A01 opened Stage 1 for the frontend UI-shell scope. Preserved unedited below; current status is tracked in the banner at the top of this file and in `TASKS.md`, not here.
