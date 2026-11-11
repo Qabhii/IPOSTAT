@@ -25,7 +25,7 @@ No product or architecture proposal is approved by this file's creation. The use
 
 ## Proposed decision register
 
-All entries below have status **PROPOSED**. Proposed defaults are recommendations for review, not permissions.
+D12–D21 below have status **APPROVED** (Approval A01, 2026-11-11 — see the Approval log for exact scope). All other entries (D01, D05–D11) have status **PROPOSED**; proposed defaults are recommendations for review, not permissions.
 
 | ID | Decision / proposed direction | Tradeoff or unresolved choice | Approval needed before |
 | --- | --- | --- | --- |

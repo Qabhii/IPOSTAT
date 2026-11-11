@@ -54,7 +54,7 @@ The prototype scope, if approved, covers P01–P04 using synthetic fixtures only
 5. No account data, PAN, bank information, live market feed, application submission, payment, lending, or external notification delivery is introduced.
 6. Relevant tests and independent review pass against the owner-approved criteria.
 
-Stage 1 is foundation planning and repository setup after approval; it is not the full prototype. The later prototype stage also needs an explicit stage gate. See `TASKS.md`.
+Historical note: this paragraph originally described Stage 1 as engineering-foundation planning and repository setup, not the full prototype. That sequence is superseded — Approval A01 (2026-11-11) reordered Stage 1 to be the approved frontend UI/UX implementation using synthetic data (D20/D21, above), with the former foundation work now Stage 2. The full P01–P04 prototype (with a working backend) still needs its own explicit stage gate. See `TASKS.md`'s "Proposed stage order" section for the current sequence and the "Prior stage sequence" section for the superseded one.
 
 ## Boundaries imposed by the owner
 

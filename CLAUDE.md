@@ -15,7 +15,7 @@ Read `AGENTS.md` and the shared documents:
 4. `docs/TASKS.md`
 5. `docs/DECISIONS.md`
 
-Read the approved versions before implementation. The current baseline is a proposal, not an approved implementation instruction. Check the approval record and assigned task; stop if either is missing or conflicts with the requested scope.
+Read the approved versions before implementation. Approval A01 authorizes only the defined Stage 1 frontend UI-shell scope recorded in `docs/DECISIONS.md` (D12–D21) and `docs/TASKS.md`; the rest of the baseline remains a proposal, not an approved implementation instruction. Future backend work, live data, real authentication, financial integrations, and deployment remain unapproved regardless of Stage 1's status. Check the approval record and assigned task; stop if either is missing or conflicts with the requested scope.
 
 Stage 0 authorized documentation only and is now closed (Approval A01, 2026-11-11). Stage 1 is approved, but strictly for the frontend UI-shell scope recorded in `docs/DECISIONS.md` (D20/D21) and `docs/TASKS.md` — synthetic/mocked data only, no real identity, storage, backend, or accounts. That approval does not extend to backend/database/cache work, external services, deployment, or real user data; each of those still requires its own separate owner approval exactly as before.
 
