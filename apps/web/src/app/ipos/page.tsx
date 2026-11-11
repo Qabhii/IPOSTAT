@@ -12,6 +12,7 @@ import { IpoFilterBar } from "@/components/ipos/IpoFilterBar";
 import { IpoSearchForm } from "@/components/ipos/IpoSearchForm";
 import { SortableHeader } from "@/components/ipos/SortableHeader";
 import { buildExplorerHref } from "@/components/ipos/explorerLinks";
+import { PageContainer } from "@/components/PageContainer";
 
 export default async function IpoExplorerPage({
   searchParams,
@@ -26,6 +27,7 @@ export default async function IpoExplorerPage({
   const paged = paginate(sorted, query.page, query.pageSize);
 
   return (
+    <PageContainer>
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-slate-900">IPO Explorer</h1>
@@ -86,5 +88,6 @@ export default async function IpoExplorerPage({
         buildHref={(page) => buildExplorerHref(query, { page })}
       />
     </div>
+    </PageContainer>
   );
 }

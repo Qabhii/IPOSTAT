@@ -9,6 +9,7 @@ import {
 import { GmpHistorySection } from "@/components/ipos/GmpHistoryChart";
 import { IpoDetailSummary } from "@/components/ipos/IpoDetailSummary";
 import { SubscriptionBreakdown } from "@/components/ipos/SubscriptionBreakdown";
+import { PageContainer } from "@/components/PageContainer";
 
 export default async function IpoDetailPage({
   params,
@@ -26,6 +27,7 @@ export default async function IpoDetailPage({
   const gmpHistory = sortGmpHistoryChronologically(SYNTHETIC_GMP.filter((obs) => obs.ipoId === id));
 
   return (
+    <PageContainer>
     <div className="space-y-8">
       <IpoDetailSummary ipo={ipo} priceBands={priceBands} />
 
@@ -56,5 +58,6 @@ export default async function IpoDetailPage({
         </p>
       </section>
     </div>
+    </PageContainer>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { ErrorState } from "@ipo-stat/ui";
+import { PageContainer } from "@/components/PageContainer";
 
 /**
  * Next.js error boundary for unexpected runtime errors under /ipos and
@@ -15,6 +16,7 @@ export default function IposError({
   reset: () => void;
 }) {
   return (
+    <PageContainer>
     <div className="space-y-4">
       <ErrorState message="Something went wrong loading this page. This is a synthetic demo environment — your data is not affected." />
       <button
@@ -25,5 +27,6 @@ export default function IposError({
         Try again
       </button>
     </div>
+    </PageContainer>
   );
 }

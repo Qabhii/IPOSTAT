@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { SYNTHETIC_IPOS } from "@ipo-stat/contracts";
 import { Badge, Card, SyntheticDataBadge } from "@ipo-stat/ui";
+import { PageContainer } from "@/components/PageContainer";
 
 const PREVIEW_COUNT = 3;
 
 export default function LandingPage() {
   return (
+    <PageContainer>
     <div className="space-y-10">
       <section aria-labelledby="hero-heading" className="space-y-4">
         <h1 id="hero-heading" className="text-3xl font-bold text-slate-900">
@@ -58,5 +60,6 @@ export default function LandingPage() {
         </Link>
       </section>
     </div>
+    </PageContainer>
   );
 }

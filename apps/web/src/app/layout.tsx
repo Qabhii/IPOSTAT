@@ -5,6 +5,7 @@ import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/source-serif-4/wght.css";
 import "@fontsource-variable/source-serif-4/wght-italic.css";
 import { NavBar } from "@/components/NavBar";
+import { SiteFooter } from "@/components/SiteFooter";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,9 +17,20 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
+      <body className="flex min-h-screen flex-col">
+        <a
+          href="#main"
+          className="sr-only rounded-md bg-paper-50 px-4 py-2 text-sm font-medium text-ink-950 focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:outline focus:outline-2 focus:outline-brand-700"
+        >
+          Skip to main content
+        </a>
         <NavBar />
-        <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+        {/* Pages set their own width: the homepage uses full-bleed sections,
+            research pages use PageContainer. */}
+        <main id="main" className="flex-1">
+          {children}
+        </main>
+        <SiteFooter />
       </body>
     </html>
   );

@@ -16,44 +16,65 @@ test("desktop and mobile: no horizontal overflow on the landing page", async ({
   expect(hasOverflow).toBe(false);
 });
 
-test("mobile: the upcoming-sections nav list is hidden and replaced by the compact notice", async ({
+test("mobile: coming-soon sections are collapsed behind a 'More' toggle", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "only meaningful on the mobile project");
   await page.goto("/");
-  await expect(page.getByText("More sections coming soon.")).toBeVisible();
-  await expect(page.getByText("Dashboard")).toBeHidden();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  const toggle = nav.getByRole("button", { name: /More/ });
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.getByText("Dashboard", { exact: true })).toBeHidden();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByText("Dashboard", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeFocused();
 });
 
-test("desktop: the upcoming-sections nav list is visible", async ({ page, isMobile }) => {
+test("desktop: coming-soon sections are visible inline and the toggle is hidden", async ({
+  page,
+  isMobile,
+}) => {
   test.skip(isMobile, "only meaningful on the desktop project");
   await page.goto("/");
-  await expect(page.getByText("Dashboard")).toBeVisible();
-  await expect(page.getByText("More sections coming soon.")).toBeHidden();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByText("Dashboard", { exact: true })).toBeVisible();
+  await expect(nav.getByText("Sign in", { exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: /More/ })).toBeHidden();
 });
 
-test("desktop and mobile: IPO Explorer is a real, always-visible nav link (Milestone 2)", async ({
-  page,
-}) => {
+test("desktop and mobile: IPO Explorer is a real, always-visible nav link", async ({ page }) => {
   await page.goto("/");
-  const link = page.getByRole("link", { name: "IPO Explorer" });
+  const link = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "IPO Explorer" });
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", "/ipos");
 });
 
-test("keyboard navigation reaches the logo link and shows a visible focus outline", async ({
+test("keyboard: Tab reaches the skip link first, then the logo link, both with a visible focus outline", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.keyboard.press("Tab");
-  const logoLink = page.getByRole("link", { name: /IPO STAT/ });
-  await expect(logoLink).toBeFocused();
+  const outlineOf = (locator: ReturnType<typeof page.getByRole>) =>
+    locator.evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
+    });
 
-  const outline = await logoLink.evaluate((el) => {
-    const style = window.getComputedStyle(el);
-    return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
-  });
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeVisible();
+
+  await page.keyboard.press("Tab");
+  const logoLink = page.getByRole("link", { name: /IPO STAT/ }).first();
+  await expect(logoLink).toBeFocused();
+  const outline = await outlineOf(logoLink);
   expect(outline.outlineStyle).not.toBe("none");
   expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
 });

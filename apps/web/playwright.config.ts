@@ -15,7 +15,9 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:3200",
   },
   webServer: {
-    command: "pnpm start -p 3200",
+    // Serves the isolated .next-e2e build; run `pnpm build:e2e` first
+    // (`pnpm test:e2e` does both). Never touches the dev server's `.next`.
+    command: "pnpm start:e2e",
     url: "http://127.0.0.1:3200",
     reuseExistingServer: false,
     timeout: 60_000,
