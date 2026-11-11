@@ -133,6 +133,31 @@ describe("TrendChart", () => {
     expect(texts).toContain("2026-11-05");
   });
 
+  it("only ever passes observed values to valueFormatter, never a derived midpoint", () => {
+    const received: number[] = [];
+    const strictFormatter = (v: number) => {
+      // Mirrors formatPaiseAsInr, which rejects non-integer paise.
+      if (!Number.isInteger(v)) throw new RangeError(`non-integer ${v}`);
+      received.push(v);
+      return String(v);
+    };
+    // Midpoint of 1001 and 2000 is 1500.5 — must not reach the formatter.
+    expect(() =>
+      render(
+        <TrendChart
+          title="t"
+          description="d"
+          points={[
+            { label: "a", value: 1001 },
+            { label: "b", value: 2000 },
+          ]}
+          valueFormatter={strictFormatter}
+        />,
+      ),
+    ).not.toThrow();
+    expect(received.every((v) => v === 1001 || v === 2000)).toBe(true);
+  });
+
   it("applies token colour classes for each tone instead of hard-coded colours", () => {
     const points = [
       { label: "Day 1", value: 10 },

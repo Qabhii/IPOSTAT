@@ -60,7 +60,7 @@ const config: Config = {
         "display-lg": ["3.75rem", { lineHeight: "1.02", letterSpacing: "-0.02em" }],
       },
       maxWidth: {
-        page: "80rem",
+        page: "90rem",
       },
     },
   },

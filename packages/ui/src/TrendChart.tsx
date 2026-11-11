@@ -104,7 +104,17 @@ export function TrendChart({
   });
   if (current.length > 0) segments.push(current);
 
-  const gridValues = [maxValue, (maxValue + minValue) / 2, minValue];
+  // Only the max and min — both actually observed values — are labelled, so
+  // `valueFormatter` never receives a derived number (e.g. a fractional
+  // midpoint that a strict currency formatter would rightly reject).
+  const gridLines: { value: number; labelled: boolean }[] =
+    maxValue === minValue
+      ? [{ value: maxValue, labelled: true }]
+      : [
+          { value: maxValue, labelled: true },
+          { value: (maxValue + minValue) / 2, labelled: false },
+          { value: minValue, labelled: true },
+        ];
 
   return (
     <svg
@@ -119,8 +129,8 @@ export function TrendChart({
       <title id={titleId}>{title}</title>
       <desc id={descId}>{description}</desc>
 
-      {/* Gridlines with value labels (max, midpoint, min of the observed values). */}
-      {gridValues.map((value, i) => (
+      {/* Gridlines; the max and min carry value labels. */}
+      {gridLines.map(({ value, labelled }, i) => (
         <g key={`grid-${i}`}>
           <line
             className={colors.grid}
@@ -131,17 +141,19 @@ export function TrendChart({
             stroke="currentColor"
             strokeWidth={1}
           />
-          <text
-            className={colors.label}
-            x={padLeft - 8}
-            y={yFor(value)}
-            dy="0.32em"
-            textAnchor="end"
-            fill="currentColor"
-            fontSize={11}
-          >
-            {valueFormatter(value)}
-          </text>
+          {labelled ? (
+            <text
+              className={colors.label}
+              x={padLeft - 8}
+              y={yFor(value)}
+              dy="0.32em"
+              textAnchor="end"
+              fill="currentColor"
+              fontSize={11}
+            >
+              {valueFormatter(value)}
+            </text>
+          ) : null}
         </g>
       ))}
 

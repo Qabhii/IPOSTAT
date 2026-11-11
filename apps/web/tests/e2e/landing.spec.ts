@@ -79,8 +79,15 @@ test("keyboard: Tab reaches the skip link first, then the logo link, both with a
   expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
 });
 
-test("synthetic-data disclosure and preview cards render", async ({ page }) => {
+test("homepage: synthetic disclosure, real CTAs, and the live research preview render", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText(/No real IPO, price, subscription, or GMP data/)).toBeVisible();
-  await expect(page.getByText("Demo Mainboard Holdings Ltd (synthetic)")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Research IPOs with Clarity and Confidence in India",
+  );
+  await expect(page.getByText(/Every figure in this prototype is synthetic demo data/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Explore IPOs/ })).toHaveAttribute("href", "/ipos");
+  await expect(page.getByRole("link", { name: /View Research Demo/ })).toHaveAttribute("href", "/ipos/demo-mb-01");
+  const preview = page.getByRole("figure");
+  await expect(preview).toBeVisible();
+  await expect(preview.getByRole("img", { name: /GMP history for Demo Mainboard/ })).toBeVisible();
 });
