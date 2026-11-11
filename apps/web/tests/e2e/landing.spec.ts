@@ -23,14 +23,23 @@ test("mobile: the upcoming-sections nav list is hidden and replaced by the compa
   test.skip(!isMobile, "only meaningful on the mobile project");
   await page.goto("/");
   await expect(page.getByText("More sections coming soon.")).toBeVisible();
-  await expect(page.getByText("IPO explorer")).toBeHidden();
+  await expect(page.getByText("Dashboard")).toBeHidden();
 });
 
 test("desktop: the upcoming-sections nav list is visible", async ({ page, isMobile }) => {
   test.skip(isMobile, "only meaningful on the desktop project");
   await page.goto("/");
-  await expect(page.getByText("IPO explorer")).toBeVisible();
+  await expect(page.getByText("Dashboard")).toBeVisible();
   await expect(page.getByText("More sections coming soon.")).toBeHidden();
+});
+
+test("desktop and mobile: IPO Explorer is a real, always-visible nav link (Milestone 2)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "IPO Explorer" });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "/ipos");
 });
 
 test("keyboard navigation reaches the logo link and shows a visible focus outline", async ({
