@@ -1,5 +1,10 @@
 import { Card, MetricStat, SyntheticDataBadge } from "@ipo-stat/ui";
-import { formatPaiseAsInr, type IpoSummary, type PriceBandRevision } from "@ipo-stat/contracts";
+import {
+  formatPaiseAsInr,
+  selectLatestPriceBand,
+  type IpoSummary,
+  type PriceBandRevision,
+} from "@ipo-stat/contracts";
 
 export function IpoDetailSummary({
   ipo,
@@ -8,7 +13,8 @@ export function IpoDetailSummary({
   ipo: IpoSummary;
   priceBands: PriceBandRevision[];
 }) {
-  const latestBand = priceBands[priceBands.length - 1];
+  // By validated revisedAt timestamp, never by array position (M2-04).
+  const latestBand = selectLatestPriceBand(priceBands);
 
   return (
     <Card>

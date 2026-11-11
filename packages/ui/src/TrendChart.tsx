@@ -35,7 +35,14 @@ export function TrendChart({
   const titleId = useId();
   const descId = useId();
 
-  const available = points.filter((point): point is { label: string; value: number } => point.value !== null);
+  // A non-finite value (NaN/Infinity, which shouldn't occur with valid
+  // input but is defended against rather than trusted) is treated exactly
+  // like `null` — a gap, not a plotted point — so it can never corrupt the
+  // min/max scale or produce an invalid coordinate.
+  const isPlottable = (point: TrendChartPoint): point is { label: string; value: number } =>
+    point.value !== null && Number.isFinite(point.value);
+
+  const available = points.filter(isPlottable);
 
   if (available.length === 0) {
     return <EmptyState message="No synthetic data points are available to chart yet." />;
@@ -51,11 +58,12 @@ export function TrendChart({
   const yFor = (value: number) =>
     height - padding - ((value - minValue) / valueRange) * (height - padding * 2);
 
-  // Break the polyline into separate segments wherever a value is unavailable.
+  // Break the polyline into separate segments wherever a value is
+  // unavailable or non-finite.
   const segments: { x: number; y: number }[][] = [];
   let current: { x: number; y: number }[] = [];
   points.forEach((point, index) => {
-    if (point.value === null) {
+    if (!isPlottable(point)) {
       if (current.length > 0) segments.push(current);
       current = [];
       return;
@@ -94,7 +102,7 @@ export function TrendChart({
         />
       ))}
       {points.map((point, index) =>
-        point.value === null ? null : (
+        !isPlottable(point) ? null : (
           <circle key={index} cx={xFor(index)} cy={yFor(point.value)} r={3} fill="#1d4ed8">
             <title>{`${point.label}: ${valueFormatter(point.value)}`}</title>
           </circle>

@@ -1,6 +1,6 @@
 /** Synthetic-only data contracts for IPO research views (Stage 1, P01-P04 scope). */
 
-import type { Multiple, Observation, Paise } from "./money";
+import type { Multiple, Observation, Paise, ValueOutcome } from "./money";
 
 export type OfferingType = "mainboard" | "sme";
 export type IpoStatus = "draft" | "open" | "closed" | "listed";
@@ -39,8 +39,16 @@ export interface SubscriptionObservation {
 
 export interface GmpObservation {
   ipoId: string;
+  /**
+   * When this observation attempt occurred — always known, even when no
+   * value resulted. This is each point's real position in the GMP
+   * timeline; sorting/charting must order and gap by this field, never by
+   * discarding or relocating unavailable points. See the note on
+   * `Observation<T>` in money.ts for why this isn't nested inside `gmp`.
+   */
+  observedAt: string;
   /** Indicative, unofficial INR amount — never a market quote or a percentage. */
-  gmp: Observation<Paise>;
+  gmp: ValueOutcome<Paise>;
   methodologyNote: string;
   isSynthetic: true;
 }

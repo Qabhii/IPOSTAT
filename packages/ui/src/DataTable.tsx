@@ -22,7 +22,17 @@ export function DataTable<T>({ columns, rows, rowKey, caption, emptyMessage }: D
   }
 
   return (
-    <div className="overflow-x-auto">
+    // tabIndex + role="region" + aria-label make the horizontally-scrolling
+    // wrapper itself keyboard-focusable and announced as a scrollable
+    // region on narrow (mobile) viewports, per WCAG 2.1.1 — otherwise a
+    // keyboard-only user has no way to reach content that overflows past
+    // the visible edge once the table is wider than its container.
+    <div
+      className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      tabIndex={0}
+      role="region"
+      aria-label={caption}
+    >
       <table className="w-full min-w-[32rem] border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

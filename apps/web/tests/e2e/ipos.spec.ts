@@ -105,3 +105,38 @@ test("keyboard navigation reaches the search input and filter links with visible
   expect(outline.outlineStyle).not.toBe("none");
   expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
 });
+
+test("submitting a search preserves pageSize and other active filters/sort (M2-01 regression)", async ({
+  page,
+}) => {
+  await page.goto("/ipos?pageSize=50&offeringType=sme&sortBy=name&sortDirection=asc");
+  await page.getByLabel("Search by name").fill("Organic");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page).toHaveURL(/pageSize=50/);
+  await expect(page).toHaveURL(/offeringType=sme/);
+  await expect(page).toHaveURL(/sortBy=name/);
+  await expect(page).toHaveURL(/sortDirection=asc/);
+  await expect(page).toHaveURL(/search=Organic/);
+  // The page itself resets to 1 (not preserved), confirmed by its absence.
+  await expect(page).not.toHaveURL(/page=\d/);
+  await expect(page.getByText("Demo Organic Foods Ltd (synthetic)")).toBeVisible();
+});
+
+test("the search placeholder has a design-system contrast color, not the browser default (M2-05)", async ({
+  page,
+}) => {
+  await page.goto("/ipos");
+  const color = await page
+    .getByLabel("Search by name")
+    .evaluate((el) => window.getComputedStyle(el, "::placeholder").color);
+  // Tailwind's slate-600 is rgb(71, 85, 105); the unstyled browser/Tailwind
+  // preflight default placeholder color is a much lighter gray.
+  expect(color).toBe("rgb(71, 85, 105)");
+});
+
+test("the table's scrollable region is keyboard-reachable (M2 additional correction 6)", async ({ page }) => {
+  await page.goto("/ipos");
+  const region = page.getByRole("region", { name: "IPO list, filtered and sorted" });
+  await region.focus();
+  await expect(region).toBeFocused();
+});

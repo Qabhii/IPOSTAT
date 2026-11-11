@@ -97,6 +97,23 @@ Recorded by: Claude, on explicit owner instruction
 
 No application code was changed to record A02; Milestone 1 commit `0f83eb2` is unmodified.
 
+```text
+Approval ID: A03
+Owner instruction/reference: Chat session instruction, "IPO STAT — STAGE 1 MILESTONE 2 AUTHORIZATION", received 2026-11-12 — distinct from, and later than, A02, which explicitly did not authorize this
+Date and time zone: 2026-11-12, Asia/Kolkata
+Baseline/version: Milestone 1 at commit 0f83eb2 / A02, plus the Milestone 2 plan presented in the same chat session for owner review before this authorization was given
+Decision IDs and exact scope approved:
+  - Owner authorizes Milestone 2 implementation: IPO Explorer (/ipos) and IPO Research (/ipos/[id]), per the implementation scope (A/B/C) given in this instruction
+  - Design decisions approved: GMP chart as a reusable SVG-based chart, no charting dependency; NavBar.tsx may be modified only to activate the IPO Explorer route; default page size 10, default sort by IPO opening date descending, with deterministic handling of missing dates and URL query parameters for filters/sorting/pagination; search by company/IPO name only, case-insensitive, whitespace-normalized; synthetic fixtures expanded to 20 fictional IPOs (Mainboard and SME, covering open/upcoming/closed/listed); 5-8 synthetic GMP observations per IPO, sorted chronologically, with deterministic duplicate-timestamp handling and never treating missing data as zero
+  - Shared components authorized: DataTable, FilterBar, SearchInput, Pagination, MetricStat, TrendChart, reusing the Milestone 1 design system
+Package installation/local runtime permissions, if any: None — no new dependency was authorized or added for Milestone 2 (the SVG chart explicitly avoids one)
+Excluded actions and unresolved choices: No real financial data, no backend/database/authentication, no external market-data integrations, no lending/IPO-application workflows, no production deployment, no modification outside the stated Milestone 2 scope
+Conditions and next stage gate: Work in small implementation steps; after completion, run all relevant tests and report results; create the Milestone 2 implementation report; stop and wait for independent Codex review before Milestone 3
+Recorded by: Claude, on explicit owner instruction
+```
+
+A03 is the actual authorization for Milestone 2 implementation. A02 remains, unedited, a planning-only acceptance of Milestone 1 that explicitly did not authorize Milestone 2 — the two are not the same approval and this record does not merge or backdate them into one.
+
 ## Stage 0 consistency review
 
 Historical record of the Stage 0 baseline as Codex reviewed it on 2026-11-11, before Approval A01 opened Stage 1 for the frontend UI-shell scope. Preserved unedited below; current status is tracked in the banner at the top of this file and in `TASKS.md`, not here.

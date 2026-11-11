@@ -23,6 +23,18 @@ describe("IpoSearchForm", () => {
     expect(hidden("sortDirection")).toHaveValue("asc");
   });
 
+  it("preserves a non-default pageSize as a hidden field (M2-01 regression)", () => {
+    const query = parseExplorerQuery({ pageSize: "50" });
+    const { container } = render(<IpoSearchForm query={query} />);
+    expect(container.querySelector('input[type="hidden"][name="pageSize"]')).toHaveValue("50");
+  });
+
+  it("omits the pageSize hidden field when it's already the default", () => {
+    const query = parseExplorerQuery({});
+    const { container } = render(<IpoSearchForm query={query} />);
+    expect(container.querySelector('input[name="pageSize"]')).toBeNull();
+  });
+
   it("omits hidden fields for default values, keeping the submitted URL clean", () => {
     const query = parseExplorerQuery({});
     const { container } = render(<IpoSearchForm query={query} />);

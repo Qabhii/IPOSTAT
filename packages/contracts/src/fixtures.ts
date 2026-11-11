@@ -7,7 +7,7 @@ import type {
   SubscriptionCategory,
   SubscriptionObservation,
 } from "./ipo";
-import { availableAt, multiple, parseInrToPaise, unavailable } from "./money";
+import { available, availableAt, multiple, parseInrToPaise, unavailable, unavailableValue } from "./money";
 
 /**
  * All data below is invented for Stage 1 UI prototyping only. No real IPO,
@@ -125,9 +125,13 @@ const SEEDS: IpoSeed[] = [
     priceLow: "640.00",
     priceHigh: "672.00",
     subscriptions: { retail: 1.4, nii: 0.9, qib: null },
+    // Deliberately includes a mid-sequence gap (available -> unavailable ->
+    // available) to exercise the "preserve temporal position" requirement:
+    // the day -2 observation must stay between day -3 and day -1, not be
+    // relocated to the end of the series.
     gmp: [
       { dayOffset: -3, valueInr: "20.00" },
-      { dayOffset: -2, valueInr: "22.00" },
+      { dayOffset: -2, valueInr: null },
       { dayOffset: -1, valueInr: "21.00" },
       { dayOffset: 0, valueInr: "23.00" },
     ],
@@ -452,12 +456,16 @@ export const SYNTHETIC_SUBSCRIPTIONS: SubscriptionObservation[] = SEEDS.flatMap(
 export const SYNTHETIC_GMP: GmpObservation[] = SEEDS.flatMap((seed) =>
   seed.gmp.map(({ dayOffset, valueInr }) => ({
     ipoId: seed.id,
+    // Always present — this is the observation attempt's real temporal
+    // position, independent of whether a value resulted. See the
+    // GmpObservation doc comment in ipo.ts.
+    observedAt: offsetDate(seed.openDate, dayOffset),
     gmp:
       valueInr === null
-        ? unavailable<ReturnType<typeof parseInrToPaise>>(
+        ? unavailableValue<ReturnType<typeof parseInrToPaise>>(
             "No synthetic GMP source configured for this observation",
           )
-        : availableAt(parseInrToPaise(valueInr), offsetDate(seed.openDate, dayOffset)),
+        : available(parseInrToPaise(valueInr)),
     methodologyNote: "Indicative, unofficial, synthetic demo value — not a market quote.",
     isSynthetic: true,
   })),

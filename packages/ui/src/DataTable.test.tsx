@@ -35,6 +35,20 @@ describe("DataTable", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("makes the horizontally-scrolling wrapper keyboard-focusable and announced as a region (M2 additional correction 6)", () => {
+    render(
+      <DataTable
+        columns={columns}
+        rows={[{ id: "1", name: "Alpha" }]}
+        rowKey={(row) => row.id}
+        caption="Demo rows"
+        emptyMessage="No rows"
+      />,
+    );
+    const region = screen.getByRole("region", { name: "Demo rows" });
+    expect(region).toHaveAttribute("tabIndex", "0");
+  });
+
   it("has no detectable accessibility violations", async () => {
     const { container } = render(
       <DataTable

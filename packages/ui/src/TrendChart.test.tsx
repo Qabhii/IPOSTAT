@@ -45,6 +45,42 @@ describe("TrendChart", () => {
     expect(screen.getByRole("img", { name: "GMP history" })).toBeInTheDocument();
   });
 
+  it("treats a non-finite value as a gap, not a crash or a corrupted scale (M2 additional correction 3)", () => {
+    render(
+      <TrendChart
+        title="GMP history"
+        description="Synthetic GMP observations over time"
+        points={[
+          { label: "Day 1", value: 10 },
+          { label: "Day 2", value: NaN },
+          { label: "Day 3", value: Infinity },
+          { label: "Day 4", value: 20 },
+        ]}
+      />,
+    );
+    // Still renders a valid chart using only the two genuinely finite points.
+    const svg = screen.getByRole("img", { name: "GMP history" });
+    expect(svg).toBeInTheDocument();
+    const circles = svg.querySelectorAll("circle");
+    expect(circles).toHaveLength(2);
+    for (const circle of circles) {
+      expect(circle.getAttribute("cx")).not.toBe("NaN");
+      expect(circle.getAttribute("cy")).not.toBe("NaN");
+    }
+  });
+
+  it("falls back to the empty-state text when every point is non-finite, not just null", () => {
+    render(
+      <TrendChart
+        title="GMP history"
+        description="Synthetic GMP observations over time"
+        points={[{ label: "Day 1", value: NaN }]}
+      />,
+    );
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText(/No synthetic data points are available/)).toBeInTheDocument();
+  });
+
   it("has no detectable accessibility violations", async () => {
     const { container } = render(
       <TrendChart

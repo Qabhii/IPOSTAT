@@ -12,6 +12,14 @@ describe("SearchInput", () => {
     expect(input).toHaveValue("demo");
   });
 
+  it("sets an explicit, design-system placeholder color (M2-05) rather than the browser/Tailwind default", () => {
+    // jsdom doesn't compute real ::placeholder styles from Tailwind classes
+    // (no stylesheet is loaded), so this checks the class is present; the
+    // actual rendered contrast is verified in a Playwright test instead.
+    render(<SearchInput name="search" label="Search by name" placeholder="e.g. Demo" />);
+    expect(screen.getByLabelText("Search by name").className).toContain("placeholder:text-slate-600");
+  });
+
   it("has no detectable accessibility violations", async () => {
     const { container } = render(<SearchInput name="search" label="Search by name" />);
     expect(await axe(container)).toHaveNoViolations();

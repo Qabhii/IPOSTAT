@@ -24,6 +24,15 @@ describe("IpoDetailSummary", () => {
     expect(screen.getByText("Not yet announced")).toBeInTheDocument();
   });
 
+  it("selects the latest price band by timestamp even when revisions are shuffled out of order (M2-04)", () => {
+    const shuffled = [
+      { ...bands[0]!, revisionId: "rev-2", revisedAt: "2026-11-01T00:00:00+05:30", priceLow: bands[0]!.priceLow },
+      { ...bands[0]!, revisionId: "rev-1", revisedAt: "2026-11-09T00:00:00+05:30" }, // actually latest, placed first
+    ];
+    render(<IpoDetailSummary ipo={ipo} priceBands={shuffled} />);
+    expect(screen.getByText(new RegExp(`As of 2026-11-09`))).toBeInTheDocument();
+  });
+
   it("has no detectable accessibility violations", async () => {
     const { container } = render(<IpoDetailSummary ipo={ipo} priceBands={bands} />);
     expect(await axe(container)).toHaveNoViolations();

@@ -19,7 +19,7 @@ export function SearchInput({ name, label, defaultValue, placeholder }: SearchIn
         name={name}
         defaultValue={defaultValue}
         placeholder={placeholder}
-        className="rounded-md border border-slate-300 px-3 py-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="rounded-md border border-slate-300 px-3 py-1.5 text-sm placeholder:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       />
     </div>
   );

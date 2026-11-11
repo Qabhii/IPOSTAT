@@ -26,4 +26,32 @@ describe("GmpHistorySection", () => {
     );
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("renders a genuine gap (two polyline segments), not a continuous line, across a mid-sequence unavailable observation (M2-03)", () => {
+    // demo-mb-03's fixture is deliberately available -> unavailable -> available.
+    const midGapObservations = sortGmpHistoryChronologically(
+      SYNTHETIC_GMP.filter((o) => o.ipoId === "demo-mb-03"),
+    );
+    expect(midGapObservations.map((o) => o.gmp.status)).toEqual([
+      "available",
+      "unavailable",
+      "available",
+      "available",
+    ]);
+
+    const { container } = render(
+      <GmpHistorySection ipoName="Demo Specialty Chemicals Ltd" observations={midGapObservations} />,
+    );
+    const polylines = container.querySelectorAll("polyline");
+    // One segment before the gap, one after — never a single line spanning
+    // across the missing point as if it had a value.
+    expect(polylines.length).toBeGreaterThanOrEqual(2);
+
+    // The table must list the unavailable row in its real chronological
+    // position (second of four), not moved to the end.
+    const rows = screen.getAllByRole("row").slice(1); // drop the header row
+    expect(rows[1]).toHaveTextContent("Unavailable");
+    expect(rows[0]).not.toHaveTextContent("Unavailable");
+    expect(rows[2]).not.toHaveTextContent("Unavailable");
+  });
 });

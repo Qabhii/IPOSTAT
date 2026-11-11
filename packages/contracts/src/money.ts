@@ -72,6 +72,15 @@ export function multiple(value: number): Multiple {
 /**
  * Wraps a research value that may be genuinely missing or not yet observed,
  * per docs/PRODUCT_SPEC.md: "never imply a missing observation is zero."
+ *
+ * Used for single-snapshot fields (e.g. a subscription multiple) where the
+ * observation's own timestamp only exists when a value was actually
+ * recorded. For a *time series* (e.g. GMP history), where the attempt's
+ * timestamp is known even when no value resulted, keep that timestamp
+ * outside this type instead (see `GmpObservation.observedAt` in ipo.ts) —
+ * otherwise an unavailable point has no temporal position of its own and
+ * sorting it can only ever push it to one end, destroying real gaps in the
+ * middle of a sequence.
  */
 export type Observation<T> =
   | { readonly status: "available"; readonly value: T; readonly observedAt: string }
@@ -82,5 +91,22 @@ export function availableAt<T>(value: T, observedAt: string): Observation<T> {
 }
 
 export function unavailable<T>(reason: string): Observation<T> {
+  return { status: "unavailable", reason };
+}
+
+/**
+ * Like `Observation<T>` but without an internal timestamp — for use where
+ * the caller already tracks the observation's time separately (see the
+ * doc comment on `Observation<T>` above).
+ */
+export type ValueOutcome<T> =
+  | { readonly status: "available"; readonly value: T }
+  | { readonly status: "unavailable"; readonly reason: string };
+
+export function available<T>(value: T): ValueOutcome<T> {
+  return { status: "available", value };
+}
+
+export function unavailableValue<T>(reason: string): ValueOutcome<T> {
   return { status: "unavailable", reason };
 }

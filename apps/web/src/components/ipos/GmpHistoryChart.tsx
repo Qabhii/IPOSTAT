@@ -8,8 +8,13 @@ export function GmpHistorySection({
   ipoName: string;
   observations: GmpObservation[];
 }) {
-  const points = observations.map((obs, index) => ({
-    label: obs.gmp.status === "available" ? obs.gmp.observedAt : `Observation ${index + 1}`,
+  // `observedAt` is always present (it's the observation attempt's real
+  // temporal position, see GmpObservation in ipo.ts), so the chart's x-axis
+  // ordering and gap placement reflect each point's actual recorded time,
+  // not a value-only ordering that would push unavailable points out of
+  // their real position.
+  const points = observations.map((obs) => ({
+    label: obs.observedAt,
     value: obs.gmp.status === "available" ? (obs.gmp.value as number) : null,
   }));
 
@@ -35,7 +40,7 @@ export function GmpHistorySection({
           {
             key: "observedAt",
             header: "Observed at",
-            render: (obs) => (obs.gmp.status === "available" ? obs.gmp.observedAt : "—"),
+            render: (obs) => obs.observedAt,
           },
           {
             key: "value",
