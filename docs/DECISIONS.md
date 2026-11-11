@@ -2,7 +2,8 @@
 
 Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`)  
 Baseline date: 2026-11-11 (Asia/Kolkata)  
-Product and architecture decisions: **PARTIALLY APPROVED — see Approval A01 below for D12–D21 and the stage reorder; D01 and D05–D11 remain PROPOSED and unapproved**
+Product and architecture decisions: **PARTIALLY APPROVED — see Approval A01 below for D12–D21 and the stage reorder; D01 and D05–D11 remain PROPOSED and unapproved**  
+Delivery approvals: Milestone 1 accepted (A02); Milestone 2 authorized (A03) and accepted (A04); premium UI redesign authorized (A05), not yet implemented
 
 ## Status and authority
 
@@ -113,6 +114,58 @@ Recorded by: Claude, on explicit owner instruction
 ```
 
 A03 is the actual authorization for Milestone 2 implementation. A02 remains, unedited, a planning-only acceptance of Milestone 1 that explicitly did not authorize Milestone 2 — the two are not the same approval and this record does not merge or backdate them into one.
+
+```text
+Approval ID: A04
+Owner instruction/reference: Chat session instruction, "IPO STAT — CODEX APPROVAL AND PREMIUM UI HANDOFF", received 2026-11-12
+Date and time zone: 2026-11-12, Asia/Kolkata
+Baseline/version: Commit b60b5e6 (Milestone 2 targeted remediation), which Codex's independent re-review approved as "the stable synthetic-data frontend baseline for redesign". HEAD at the time of recording was 26a368a, which adds only docs/SESSION_HANDOFF.md on top of b60b5e6.
+Decision IDs and exact scope approved:
+  - Owner accepts Stage 1 Milestone 2 (IPO Explorer /ipos and IPO Research /ipos/[id], as authorized by A03) as complete for the scoped synthetic-data frontend, at commit b60b5e6
+  - This is an acceptance of delivered work, not a new architecture or product decision; it does not approve, revise, or supersede D01-D21 or A01-A03
+Package installation/local runtime permissions, if any: None granted by this approval
+Excluded actions and unresolved choices: Does not authorize backend/database/cache work, external services or market-data APIs, real user or financial data, real authentication, financial integrations, or deployment. Remaining minor issues are recorded below as open, not fixed.
+Conditions and next stage gate: Milestone 2 code at b60b5e6 is the baseline for the separately authorized premium UI redesign (A05); existing functionality, contracts, accessibility, and tests must be preserved through that work
+Recorded by: Claude, on explicit owner instruction
+```
+
+**Remaining minor issues at A04.** Codex's independent re-review approved `b60b5e6` and identified three MINOR issues, as relayed by the owner on 2026-11-12. None is a blocker.
+
+| ID | Codex finding | Status |
+| --- | --- | --- |
+| M2-R1 | `packages/contracts/src/query.ts` (`parseInstant`, around line 196): `Date.parse` normalizes impossible calendar dates into valid instants instead of rejecting them. The current controlled fixtures pass validation. Must be addressed before broader or untrusted data inputs. | **Open, not fixed.** Reproduced by Claude on Node v22.22.3: `Date.parse("2026-02-30T00:00:00+05:30")` returns 2026-03-01T18:30:00Z, and `"2026-04-31T12:00:00Z"` returns 2026-05-01T12:00:00Z. `compareInstants` and `selectLatestPriceBand` therefore treat such values as valid. |
+| M2-R2 | `docs/TASKS.md`: the old Milestone 2 "not started" status was stale. | **Resolved in documentation.** Evidence: the header line was corrected in the governance update recorded alongside A04/A05, and a search of `AGENTS.md`, `CLAUDE.md` and `docs/` for "Milestone 2 not started" returns no matches. |
+| M2-R3 | `next lint` is deprecated. | **Open, not fixed.** Recorded as a maintenance task in `TASKS.md`. |
+
+These known limitations were reported separately by Claude in `docs/reviews/stage-1/milestone-2-claude-remediation.md`. They are Claude-reported, not Codex findings:
+
+- No route-level `loading.tsx` on `/ipos` or `/ipos/[id]`, because a parent-segment `loading.tsx` made `notFound()` return HTTP 200 instead of 404.
+- `jest-axe` cannot verify color contrast under jsdom; contrast relies on manual WCAG calculation and Playwright computed-style checks.
+- Playwright keyboard/focus coverage does not include every control.
+- The deprecated `next lint` command has not been migrated to the ESLint CLI (same as M2-R3).
+
+```text
+Approval ID: A05
+Owner instruction/reference: Chat session instruction, "IPO STAT — CODEX APPROVAL AND PREMIUM UI HANDOFF", received 2026-11-12, referring to the premium fintech redesign specification the owner gave earlier in the same session ("IPO STAT — PREMIUM FINTECH DESIGN IMPLEMENTATION, OWNER-APPROVED VISUAL DIRECTION"), which Claude did not start at the time because Milestone 2 was not yet approved
+Date and time zone: 2026-11-12, Asia/Kolkata
+Baseline/version: Starts from commit b60b5e6 as accepted under A04 (HEAD 26a368a at the time of recording)
+Decision IDs and exact scope approved:
+  - The premium fintech UI redesign is authorized as the next, separate Stage 1 frontend task, distinct from Milestones 1 and 2
+  - Scope: homepage redesign (header, hero, integrated research preview, value strip, features, market snapshot, footer) and visual alignment of /ipos and /ipos/[id], following the owner-approved reference image docs/design/ipo_stat_india_s_ipo_research_platform.png
+  - Design direction: deep navy / ink-blue primary, warm off-white surfaces, controlled emerald accent, restrained slate and status colors, all as reusable design tokens; editorial display typography for headlines with a legible sans-serif for navigation, tables and metrics; an original architectural illustration (not a third-party photograph); a hero research preview built from real React components; self-hosted fonts where their licenses allow; figures only from the existing synthetic fixtures, never the reference image's sample names or numbers
+Package installation/local runtime permissions, if any: None granted by default. The specification forbids new dependencies without a documented technical justification; any proposed font files or packages must be justified and their licenses checked before being added
+Excluded actions and unresolved choices: No real authentication, backend or database integration, external market-data APIs, financial transactions, lending, IPO application submission, real personal or financial data, or deployment. Unbuilt sections (Research, Screeners, Watchlist, Dashboard, Sign In) must not be presented as working. No invented legal registrations, regulatory approvals, user statistics, investment recommendations, or return claims. Existing search, filters, sorting, pagination, URL synchronization, financial formatting, GMP history, missing-data handling, accessibility, and tests must not regress
+Conditions and next stage gate: Claude reports the implementation plan before modifying UI code; implementation proceeds in small steps with typecheck, lint, unit/component tests, the module-boundary suite, production build, audit, and Playwright tests, including real-browser desktop and mobile screenshots compared against the reference; a report is written at docs/reviews/stage-1/premium-fintech-ui-claude-report.md; work stops for independent Codex review
+Recorded by: Claude, on explicit owner instruction
+```
+
+A05 authorizes the redesign task only. It does not mark the redesign implemented, reviewed, or accepted.
+
+**Owner decisions under A05** (chat instruction "IPO STAT — OWNER DECISIONS AND AUTHORIZATION", 2026-11-12). These settle choices A05 left open; they are not a separate approval.
+
+1. **Fonts — approved.** Inter and Source Serif 4 via pinned, self-hosted Fontsource packages. These two dependencies are authorized for the redesign, subject to verifying licenses, package compatibility and security before use. Source Serif 4 is for editorial display headlines; Inter is for application UI, financial tables, navigation and body text.
+2. **Governance commit — approved.** The A04/A05 governance updates and the reference image are committed together as one documentation-only commit, separate from application source changes.
+3. **Data contracts — unchanged.** The redesign must not add issue-size or listing-date fields solely to match the reference image. It uses the existing synthetic contracts and fixtures and must not fabricate missing values. Any future data-model extension needs a separately documented decision.
 
 ## Stage 0 consistency review
 

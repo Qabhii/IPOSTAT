@@ -1,5 +1,7 @@
 # IPO STAT — Session handoff
 
+> **Superseded in part (2026-11-12, after commit `26a368a`).** Codex's re-review approved `b60b5e6`; the owner accepted Milestone 2 (Approval A04) and authorized the premium UI redesign (Approval A05). The reference image is now in the project at `docs/design/ipo_stat_india_s_ipo_research_platform.png`. Sections 3, 4, 7, 8 and 11 below describe the state *before* those events; `docs/DECISIONS.md` and `docs/TASKS.md` are current.
+
 Prepared 2026-11-12 (Asia/Kolkata) at the end of a Claude Code session. This file
 summarizes state; it does not record or grant any approval. The authoritative
 records are `docs/DECISIONS.md` (approvals) and `docs/TASKS.md` (task status).
