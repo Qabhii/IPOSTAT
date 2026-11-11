@@ -12,6 +12,8 @@ export interface IpoSummary {
   status: IpoStatus;
   openDate: string;
   closeDate: string;
+  /** Shares per lot for this issue. */
+  lotSize: number;
   isSynthetic: true;
   asOf: string;
 }
