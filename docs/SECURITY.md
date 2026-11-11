@@ -1,7 +1,7 @@
 # IPO STAT — security and data controls
 
-Project status: **STAGE 0 - PLANNING**  
-Implementation status: **No controls implemented or verified**
+Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`)  
+Implementation status: **No investor/employee-facing security controls implemented or verified** (Stage 1 Milestone 1 added only a module-boundary lint rule and a dependency-vulnerability check as build-time hygiene; no auth, session, RBAC, or data-handling control exists yet)
 
 Owner-imposed prohibitions below apply now. Technical controls and launch criteria are proposed requirements awaiting approval and implementation; this document is not a security certification or legal opinion.
 

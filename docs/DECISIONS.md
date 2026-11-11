@@ -1,8 +1,8 @@
 # IPO STAT — decisions and approval register
 
-Project status: **STAGE 0 - PLANNING**  
+Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`)  
 Baseline date: 2026-11-11 (Asia/Kolkata)  
-Product and architecture decisions: **PROPOSED — no owner approvals recorded**
+Product and architecture decisions: **PARTIALLY APPROVED — see Approval A01 below for D12–D21 and the stage reorder; D01 and D05–D11 remain PROPOSED and unapproved**
 
 ## Status and authority
 

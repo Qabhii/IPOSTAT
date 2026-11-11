@@ -1,9 +1,9 @@
 # IPO STAT — proposed architecture
 
-Project status: **STAGE 0 - PLANNING**  
-Architecture status: **PROPOSED — no application or infrastructure exists**
+Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`, `DECISIONS.md` Approval A01)  
+Architecture status: **PROPOSED baseline, PARTIALLY APPROVED for Stage 1 frontend-UI-shell scope** — a Next.js/TypeScript/Tailwind frontend workspace now exists (Milestone 1); no backend, database, or cache runtime exists or is authorized yet
 
-This proposal follows the owner's technology preferences. Framework versions, providers, libraries, deployment topology, and service-level targets remain undecided. No packages or services should be initialized during Stage 0.
+This proposal follows the owner's technology preferences. Framework versions, providers, libraries, deployment topology, and service-level targets remain undecided beyond what Approval A01 fixed for the Stage 1 frontend (Next.js, React, TypeScript, Tailwind, pnpm workspaces — see D12–D19). No backend packages or services should be initialized before a separate Stage 2 approval.
 
 ## Proposed system shape
 

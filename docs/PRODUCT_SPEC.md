@@ -1,8 +1,8 @@
 # IPO STAT — proposed product specification
 
-Project status: **STAGE 0 - PLANNING**  
+Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`; UI-shell-only scope approved per `DECISIONS.md` Approval A01)  
 Baseline date: 2026-11-11 (Asia/Kolkata)  
-All product requirements, priorities, and acceptance criteria below: **PROPOSED**
+All product requirements, priorities, and acceptance criteria below: **PROPOSED** (unchanged by Stage 1 UI-shell work, which implements no real P01–P11 feature)
 
 The operating restrictions in `../AGENTS.md` apply immediately. This document grants no implementation, launch, financial-data, or regulated-activity approval.
 

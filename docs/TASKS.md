@@ -1,9 +1,11 @@
 # IPO STAT — task register and stage gates
 
-Project status: **STAGE 0 - PLANNING**  
-Product and architecture baseline: **PROPOSED**  
+Project status: **STAGE 1 IN PROGRESS** (Milestone 1 complete and remediated; Milestone 2 not started) — Stage 0 planning closed on Approval A01, 2026-11-11  
+Product and architecture baseline: **PARTIALLY APPROVED** — D12–D21 and the reordered stage sequence are approved per Approval A01; D01, D05–D11 remain PROPOSED and unapproved  
 Stage 1: **APPROVED (Approval A01, 2026-11-11) — frontend UI-shell scope only; see "Proposed stage order" section below, now the active sequence**  
 Stage order: **D20/D21 approved (Approval A01) — the "Proposed stage order" section below is now the active sequence; the prior sequence is retained for history only**
+
+Note on `CLAUDE.md`/`AGENTS.md`: both still read "Project status: STAGE 0 - PLANNING" and "Stage 0 authorizes documentation only." That is now stale relative to Approval A01 and the Milestone 1 work recorded here and in `DECISIONS.md`. This task register does not edit `CLAUDE.md`/`AGENTS.md` itself — those are the owner's own governance files setting the assistant's operating constraints, not implementation-scope documents — so the owner should update those two banners directly when convenient. This is flagged, not silently resolved, per Milestone 1 remediation Finding 8.
 
 “Documentation complete” means files were prepared and checked, not that their proposals were approved. Engineering review and owner approval are separate fields. Claude is the primary developer; Codex is the independent reviewer. No application work is assigned at Stage 0.
 
@@ -41,6 +43,8 @@ Technology: pnpm workspaces, Next.js + React + TypeScript, Tailwind CSS, modular
 | S1-UI-09 | Claude / Codex | S1-UI-01; D21 | Employee/admin navigation mockup — structure/labels only, no functional privileged actions |
 
 Milestone plan within Stage 1 (per Approval A01): Milestone 1 = project initialization, shared layout/navigation, design system, landing page, synthetic IPO data contracts (covers the start of S1-UI-01/02/03). Later milestones cover S1-UI-03's remaining detail screens, S1-UI-04/05/07/08/09, then S1-UI-06. Each milestone stops for review before the next begins.
+
+**Milestone 1 status: built, then remediated against 8 Codex review findings** (Next.js security upgrade, module-boundary lint fix, exact-decimal money contracts, accessibility contrast/focus/mobile fixes, real test infrastructure, git initialization, build/test evidence, this documentation reconciliation). See `docs/reviews/stage-1/milestone-1-claude-remediation.md` for the itemized record. Scope is unchanged from what's listed above — remediation fixed defects in the already-approved scope, it did not add or remove deliverables. Awaiting independent Codex review of the remediation before Milestone 2 (S1-UI-03's remaining screens, S1-UI-04/05/07/08/09) begins.
 
 Proposed Stage 1 exit: all pages render against synthetic fixtures only; no API, database, or auth code introduced; accessibility and state-handling evidence recorded; Codex review blockers resolved; owner approves before Stage 2.
 
