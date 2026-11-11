@@ -45,7 +45,7 @@ Phases are sequencing proposals, not commitments or authorization. The owner mus
 
 The prototype scope, if approved, covers P01–P04 using synthetic fixtures only. It does not imply approval to implement P05–P11.
 
-A session-recorded proposal (`DECISIONS.md` D20, `TASKS.md` "Proposed stage order") requests bringing forward UI-shell-only prototypes for P07 (dashboard) and P08 (screeners) — presentational pages against fully mocked, non-persistent data, with no backend, no real accounts, and no live query engine — within a reordered Stage 1. This remains a proposal pending explicit owner approval of D20 and does not, by itself, expand this acceptance scope to real P05–P11 implementation (persistence, authentication, or live data).
+`DECISIONS.md` D20/D21 (**approved**, Approval A01, 2026-11-11) bring forward UI-shell-only prototypes for P06 (sign-in/sign-up), P07 (dashboard), P08 (screeners), P09 (watchlist/alerts), and P10 (employee/admin navigation) — presentational pages against fully mocked, non-persistent data, with no backend, no real accounts, and no live query engine — within the reordered Stage 1 in `TASKS.md`. This approval does not, by itself, expand this acceptance scope to real P05–P11 implementation (persistence, authentication, or live data); that remains separately gated exactly as the rest of this document describes.
 
 1. Visitors can navigate a landing page, IPO list, and IPO detail view for both offering types.
 2. IPO detail includes synthetic price bands, subscription observations, and historical GMP with explicit source/demo labels and timestamps.

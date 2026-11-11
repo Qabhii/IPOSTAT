@@ -5,7 +5,7 @@ Product and architecture baseline: **PARTIALLY APPROVED** — D12–D21 and the 
 Stage 1: **APPROVED (Approval A01, 2026-11-11) — frontend UI-shell scope only; see "Proposed stage order" section below, now the active sequence**  
 Stage order: **D20/D21 approved (Approval A01) — the "Proposed stage order" section below is now the active sequence; the prior sequence is retained for history only**
 
-Note on `CLAUDE.md`/`AGENTS.md`: both still read "Project status: STAGE 0 - PLANNING" and "Stage 0 authorizes documentation only." That is now stale relative to Approval A01 and the Milestone 1 work recorded here and in `DECISIONS.md`. This task register does not edit `CLAUDE.md`/`AGENTS.md` itself — those are the owner's own governance files setting the assistant's operating constraints, not implementation-scope documents — so the owner should update those two banners directly when convenient. This is flagged, not silently resolved, per Milestone 1 remediation Finding 8.
+Note on `CLAUDE.md`/`AGENTS.md`: both now reconciled to **STAGE 1 IN PROGRESS** / **PARTIALLY APPROVED**, matching this file and `DECISIONS.md` (Milestone 1 Final Corrections item 3). Only their status banners and the Stage-0-only restriction paragraph were touched — team roles, the approval chain, and every non-negotiable boundary in both files are unchanged.
 
 “Documentation complete” means files were prepared and checked, not that their proposals were approved. Engineering review and owner approval are separate fields. Claude is the primary developer; Codex is the independent reviewer. No application work is assigned at Stage 0.
 
@@ -77,9 +77,9 @@ Scope unchanged from the prior sequence's Stage 6: capacity workload definition 
 
 Security, tests, accessibility, and observability apply throughout approved implementation at every stage above. The owner may further revise this sequencing by explicit decision. No stage transition itself authorizes deployment.
 
-## Prior stage sequence (superseded by the proposed reordering above, pending owner approval of D20)
+## Prior stage sequence (superseded by Approval A01's D20/D21 reordering above)
 
-This sequence remains the recorded baseline unless and until the owner approves the reordering above; it is kept here for traceability, not as a parallel option to execute.
+This sequence was the recorded baseline before Approval A01 (2026-11-11) adopted the reordering above as the active sequence. It is kept here for traceability only, not as a parallel option to execute.
 
 ### Stage 1 — proposed engineering foundation
 
@@ -108,8 +108,10 @@ For each implementation assignment record: task ID, approved requirement/decisio
 
 Do not assign a task until its scope and blocking choices are approved. A task is not done while acceptance checks or review blockers remain unresolved. High-risk tasks also need the applicable owner approval; deployment always needs its own approval.
 
-## Current approval request
+## Original Stage 0 approval request — resolved by Approval A01
 
-The owner should approve or revise the specific document baseline, P01–P04 prototype direction, Stage 1 scope, D01–D03, and the package/local-runtime authorization boundaries. D04 must be resolved before S1-04 (or S2-04 under the proposed reordering) runtime work. Later decisions may remain deferred until their dependent tasks. Until the approval is recorded, remain at **STAGE 0 - PLANNING**.
+The original request here asked the owner to approve or revise the document baseline, P01–P04 prototype direction, Stage 1 scope, D01–D03, and package/local-runtime authorization boundaries, and asked specifically whether D20 (stage reordering) and D12–D19 should be approved. **Approval A01 (2026-11-11, recorded in `DECISIONS.md`) resolved this**: the document baseline and the frontend-UI stage sequence are approved; D12–D21 are approved for the Stage 1 UI-shell scope specifically (package manager, frontend stack, module-boundary tooling, outbox/session/authorization shape, and the P06/P07/P08/P09/P10 UI-shell extension); frontend package installation and the Milestone 1 local workspace are authorized.
 
-A separate approval is additionally requested for the proposed stage reordering above (D20): whether Stage 1 is the frontend-UI sequence (including P07/P08 UI shells on mocked data) or the prior engineering-foundation sequence, and whether D12–D19 are approved at the decision level recorded in `DECISIONS.md`. Neither this request nor any document edit made in this session marks Stage 1 approved.
+## Still outstanding
+
+D01 (full initial scope and ordering beyond the Stage 1 UI-shell work), D04 (local database/cache/job runtime — must be resolved before S2-04), and D05–D11 (source licensing, methodology, identity/session implementation, notifications, capacity workload, data governance, NBFC) remain **PROPOSED and unapproved**. No backend package installation, external service initialization, real user data, or deployment is authorized by Approval A01.

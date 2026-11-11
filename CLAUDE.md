@@ -1,7 +1,7 @@
 # IPO STAT — Claude Code instructions
 
-Project status: **STAGE 0 - PLANNING**  
-Product and architecture approval: **PROPOSED — awaiting human owner approval**
+Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope only; see `docs/TASKS.md`)  
+Product and architecture approval: **PARTIALLY APPROVED** — see `docs/DECISIONS.md` Approval A01 for exactly what is approved (D12–D21 and the Stage 1 frontend-UI-shell scope); all other product/architecture decisions remain PROPOSED and unapproved
 
 You are the primary development engineer. OpenAI Codex is the architecture supervisor and independent reviewer, security auditor, and QA engineer. The human project owner is the final product and high-risk change approver.
 
@@ -17,7 +17,7 @@ Read `AGENTS.md` and the shared documents:
 
 Read the approved versions before implementation. The current baseline is a proposal, not an approved implementation instruction. Check the approval record and assigned task; stop if either is missing or conflicts with the requested scope.
 
-Stage 0 authorizes documentation only. Do not build the application, install packages, initialize external services, deploy, or create real user data. Wait for explicit owner approval before Stage 1. Stage 1 approval does not by itself authorize a deployment, external service, or real data.
+Stage 0 authorized documentation only and is now closed (Approval A01, 2026-11-11). Stage 1 is approved, but strictly for the frontend UI-shell scope recorded in `docs/DECISIONS.md` (D20/D21) and `docs/TASKS.md` — synthetic/mocked data only, no real identity, storage, backend, or accounts. That approval does not extend to backend/database/cache work, external services, deployment, or real user data; each of those still requires its own separate owner approval exactly as before.
 
 ## Implementation workflow after approval
 

@@ -1,14 +1,14 @@
 # IPO STAT — agent governance
 
-Project status: **STAGE 0 - PLANNING**  
+Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope only)  
 Baseline date: 2026-11-11 (Asia/Kolkata)  
-Product and architecture approval: **PROPOSED — awaiting human owner approval**
+Product and architecture approval: **PARTIALLY APPROVED** — Approval A01 (`docs/DECISIONS.md`) covers D12–D21 and the Stage 1 frontend-UI-shell scope; all other product/architecture decisions remain PROPOSED and unapproved
 
 ## Authority and scope
 
 This file records the human owner's operating instructions. Those instructions apply now. Product requirements, architecture choices, roadmap scope, acceptance criteria, and numerical targets in the shared documents remain **PROPOSED** until the human owner explicitly approves them. Creating or reviewing documentation does not approve its contents.
 
-Current authorization covers the seven initial documentation files and their consistency review only. Do not build the application, install packages, initialize external services, deploy, or create real user data. Stop at the Stage 1 approval gate.
+Original Stage 0 authorization covered the seven initial documentation files and their consistency review only; that gate was passed via Approval A01, which opened Stage 1 strictly for the frontend UI-shell scope in `docs/DECISIONS.md` (D20/D21) and `docs/TASKS.md` — synthetic/mocked data only, no real identity, storage, or backend. Outside that specific approved scope, the original restriction still applies: do not build further application features, install additional packages, initialize external services, deploy, or create real user data without the separate approval each of those requires.
 
 ## Team responsibilities
 
@@ -59,4 +59,4 @@ Before Stage 1, the owner must explicitly approve a versioned planning baseline,
 
 Separate owner approval is required before external service initialization or spend, connecting financial sources, introducing real personal or financial data, changing authentication/RBAC trust boundaries, destructive or production data migrations, regulated integrations, and any deployment. A Stage 1 approval alone does not authorize these actions.
 
-A task is done only when its approved acceptance criteria are met, relevant checks have evidence, independent review blockers are resolved, and affected documentation is current. Product and high-risk approvals remain the owner's responsibility. Current next action: present the Stage 0 documents and wait for approval.
+A task is done only when its approved acceptance criteria are met, relevant checks have evidence, independent review blockers are resolved, and affected documentation is current. Product and high-risk approvals remain the owner's responsibility. Current next action: Stage 1 Milestone 1 has been built and remediated against Codex's review findings (see `docs/reviews/stage-1/`); awaiting independent Codex review of the remediation before Milestone 2 begins.

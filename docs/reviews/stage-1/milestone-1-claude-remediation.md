@@ -219,22 +219,154 @@ in this session.
 - `03adc49` — "Initial commit: Stage 1 Milestone 1 (post-remediation)". As explained
   under Finding 6, this single commit covers Findings 1–7 together because git did not
   exist before this remediation session; it is not a true pre-fix baseline.
-- A second commit (hash reported after this report is written and committed) captures
-  Finding 8's documentation reconciliation and this report file — the first commit made
-  under this remediation that is a genuinely separate, reviewable diff.
-- No push performed; no remote configured; no history rewritten.
+- `a8b4851` — "Milestone 1 remediation: Finding 8 doc reconciliation, test-tooling CVE
+  fix, remediation report". The first commit in this work that is a genuinely separate,
+  reviewable diff from the one before it.
+- A third commit (hash given in the Final Corrections section below) captures the four
+  items from Codex's REQUEST CHANGES follow-up.
+- No push performed; no remote configured; no history rewritten at any point.
+
+---
+
+## Milestone 1 Final Corrections (Codex follow-up, REQUEST CHANGES)
+
+Codex's independent review of the remediation above returned four further items. Each
+is addressed below with what was verified, not just what was changed.
+
+### 1. Module boundary regression tests
+
+Two real gaps in the previous version of `scripts/test-boundaries.mjs`, fixed:
+
+- **Execution from real package working directories.** The previous suite used the
+  ESLint *Node API*'s `cwd` option, not a real separate process. Rewritten to spawn the
+  actual `node_modules/.bin/eslint` CLI binary via `child_process.spawnSync`, with
+  `cwd` set at the OS-process level to either the workspace root or the real package
+  directory (`packages/contracts`, `packages/ui`, `apps/web`) depending on the case —
+  exactly what a developer or CI runner would execute.
+- **Forbidden imports and re-exports.** Extended from 10 to 12 "real config" cases,
+  adding an explicit `ui -> contracts` re-export (allowed) and a `ui -> app` re-export
+  (rejected), alongside the existing static import / `export *` / `export {}` /
+  dynamic `import()` / `require()` coverage.
+- **Proof that removing the fix causes failure.** Added a second category: two
+  "mutation" cases that load the real `.eslintrc.cjs` object, programmatically delete
+  `boundaries/root-path` (respectively `boundaries/dependency-nodes`), write the
+  mutated config to a scratch file, and re-run the exact same known-bad import through
+  the real `eslint` CLI with `--no-eslintrc --config <mutated>`. Both assert the
+  violation now goes **undetected** — i.e. the suite proves removing either fix
+  reintroduces the original bug. A third category ("fix-still-applies") immediately
+  re-runs the same two cases against the *real*, unmutated config and asserts the
+  violation **is** caught, so the mutation cases are shown to be testing what they
+  claim rather than an artifact of a broken mutated config.
+- **Existing valid enforcement preserved.** All 12 original cases still pass alongside
+  the 4 new ones: **16/16 passing** (`node scripts/test-boundaries.mjs`).
+
+### 2. Node.js compatibility
+
+`pnpm audit` and the Finding-5 test-tooling fix left the dependency tree needing
+Node `^22.12.0` (vitest@5.1.0's own stated minimum — the binding constraint among
+next@15.5.29 `^18.18.0 || ^19.8.0 || >=20.0.0`, vite@7.3.8 `^20.19.0 || >=22.12.0`, and
+vitest@5.1.0 `^22.12.0 || ^24.0.0 || >=26.0.0`), while root `package.json` still
+declared `"node": ">=20"` — true but misleadingly permissive, since Node 20.x or 21.x
+would fail to satisfy vitest's actual requirement. Fixed:
+- `package.json`'s `engines.node` now reads `"^22.12.0 || ^24.0.0 || >=26.0.0"`,
+  mirroring vitest's exact range (which happens to be the binding one, since it's a
+  subset of both other packages' ranges).
+- Added `.npmrc` with `engine-strict=true` so this is **enforced at install time**, not
+  just documentary. Verified both directions: temporarily set `engines.node` to
+  `">=99.0.0"` and confirmed `pnpm install` fails with `ERR_PNPM_UNSUPPORTED_ENGINE`
+  against the actual runtime (Node v22.22.3), then restored the real value and
+  confirmed `pnpm install` succeeds again.
+- No dependency was downgraded to relax this constraint — the range was raised to
+  match what the already-upgraded (security-patched) dependencies actually require.
+
+### 3. Documentation consistency
+
+Reconciled Stage 1 approval and D20/D21 status across all five named files, plus two
+genuine stale-text bugs found while doing so (not just the status banners):
+
+- **`CLAUDE.md`, `AGENTS.md`**: previously left untouched on the reasoning that they're
+  the owner's own governance files; Codex's follow-up explicitly asked for them to be
+  reconciled too, so both banners now read **STAGE 1 IN PROGRESS** / **PARTIALLY
+  APPROVED**, and the "Stage 0 authorizes documentation only" / "current authorization
+  covers the seven initial documentation files" paragraphs now state the Approval A01
+  carve-out for the frontend UI-shell scope. Only these banner/restriction paragraphs
+  were touched — team roles, the approval chain, and every non-negotiable boundary are
+  unchanged in both files.
+- **`docs/DECISIONS.md`**: the D20 row's own "Approval needed before" column still read
+  "Owner must explicitly approve this reordering..." as if unapproved, directly
+  contradicting the Approval A01 log entry a few lines below it — this was a real
+  leftover inconsistency, not just a stage-label issue. Fixed to state D20 is
+  **APPROVED** with a pointer to the Approval log.
+- **`docs/PRODUCT_SPEC.md`**: the P05–P11 note still said "this remains a proposal
+  pending explicit owner approval of D20" — also stale and contradictory; updated to
+  state D20/D21 are approved, and extended to name all five UI-shell capabilities
+  (P06/P07/P08/P09/P10) rather than only P07/P08.
+- **`docs/TASKS.md`**: the "Prior stage sequence" heading and the former "Current
+  approval request" section both still used "pending owner approval of D20" language
+  written before Approval A01 existed. Restructured into "Original Stage 0 approval
+  request — resolved by Approval A01" and "Still outstanding" (D01, D04, D05–D11),
+  so what's resolved and what remains open are both explicit and non-contradictory.
+- **`docs/DECISIONS.md`**'s "Stage 0 consistency review" section (Codex's original
+  self-check, which states project status as "STAGE 0 - PLANNING") was **not**
+  rewritten — it is a historical record of that specific review, preserved per the
+  "preserve historical decisions and records" instruction. A one-line header note was
+  added clarifying it describes the baseline *before* Approval A01, so it isn't misread
+  as a current claim.
+- No new owner approval was invented — every change above either restates Approval A01
+  (already on record) or corrects a document's internal contradiction with it. No
+  development scope was expanded by this item.
+
+### 4. Browser verification
+
+Attempted and succeeded, using Playwright with a real, locally-installed Chromium —
+not a substitute: added `@playwright/test@^1.65.0` to `apps/web`, ran
+`npx playwright install chromium` (190MB Chrome for Testing 158.0.8127.18, downloaded
+successfully in this environment), and wrote `apps/web/tests/e2e/landing.spec.ts`
+exercising exactly what was previously unverified:
+
+| Check | Result |
+| --- | --- |
+| No horizontal overflow (desktop 1280×800 and mobile/Pixel 7 viewport) | **PASS** — `document.documentElement.scrollWidth` does not exceed `clientWidth` on either |
+| Mobile: nav list hidden, "More sections coming soon" notice shown | **PASS** |
+| Desktop: full nav list visible, mobile notice hidden | **PASS** |
+| Keyboard navigation reaches the logo link via Tab, and it receives focus | **PASS** |
+| Visible focus outline on the focused link (`outline-style` ≠ `none`, `outline-width` > 0) | **PASS** |
+| Synthetic-data disclosure and preview cards render | **PASS** |
+
+`npx playwright test` (Desktop Chromium + Mobile Chromium projects): **8 passed, 2
+intentionally skipped** (each cross-viewport-only assertion is `test.skip()`'d on the
+other project). This is real rendered-browser evidence, not HTTP or jsdom output
+substituted for it — the prior report's Finding 4/7 limitation entries about
+unverified browser rendering are superseded by this and removed below.
+
+`apps/web/playwright.config.ts` boots the production server (`pnpm start -p 3200`) via
+Playwright's `webServer` option, so this evidence is against the actual built output,
+not the dev server. `test:e2e` is a separate script (`pnpm --filter web test:e2e`), not
+part of `pnpm test`, so environments without a browser installed are unaffected.
+
+## After-fixes verification (re-run in full, this session)
+
+```
+pnpm audit                    → No known vulnerabilities found
+pnpm -r typecheck              → contracts: Done, ui: Done, web: Done
+pnpm -r lint                    → contracts: Done, ui: Done, web: ✔ No ESLint warnings or errors
+pnpm test                      → 50 Vitest tests passed (32 contracts + 14 ui + 4 web)
+                                  + 16/16 boundary regression cases passed
+pnpm --filter web build        → next build succeeded (Next.js 15.5.29)
+npx playwright test (apps/web) → 8 passed, 2 skipped (real Chromium, desktop + mobile)
+git status                     → clean after each commit; no untracked/sensitive files
+```
 
 ## Remaining known limitations
 
-1. No real browser/device visual verification (Finding 7) — only HTTP-level and
-   jsdom-level checks were possible in this environment.
-2. `jest-axe` cannot verify color contrast under jsdom; contrast was instead verified by
-   manual WCAG-formula calculation (Finding 4), not by an automated tool run.
-3. Git history before commit `03adc49` cannot be reconstructed; Findings 1–7 are bundled
-   into that single commit rather than individually reviewable commits (Finding 6).
-4. `next lint` (used by `apps/web`'s `lint` script) is itself deprecated by Next.js and
+1. Git history before commit `03adc49` cannot be reconstructed; Findings 1–7 remain
+   bundled into that single commit rather than individually reviewable commits
+   (Finding 6) — unchanged by this follow-up, still disclosed rather than hidden.
+2. `next lint` (used by `apps/web`'s `lint` script) is itself deprecated by Next.js and
    scheduled for removal in Next 16; migrating to a standalone ESLint CLI invocation for
    `apps/web` was judged out of scope for this remediation and is left as a follow-up.
-5. `CLAUDE.md`/`AGENTS.md` still state "STAGE 0 - PLANNING" / "documentation only" —
-   flagged to the owner rather than self-edited (Finding 8).
-6. D01 and D05–D11 remain unapproved; nothing in this remediation changes that.
+3. D01 and D05–D11 remain unapproved; nothing in this remediation changes that.
+4. `jest-axe` still cannot verify color contrast under jsdom (unchanged technical fact);
+   this is no longer a practical gap, since contrast was already verified by manual
+   WCAG-formula calculation in the prior pass and overflow/focus/keyboard behavior is
+   now verified by the real-browser tests added in this follow-up.
