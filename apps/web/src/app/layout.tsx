@@ -1,4 +1,9 @@
 import type { Metadata } from "next";
+// Self-hosted variable fonts (Fontsource, SIL OFL 1.1), bundled at build
+// time — no runtime or build-time request to a third-party font service.
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/source-serif-4/wght.css";
+import "@fontsource-variable/source-serif-4/wght-italic.css";
 import { NavBar } from "@/components/NavBar";
 import "./globals.css";
 
