@@ -30,7 +30,7 @@ describe("IpoDetailSummary", () => {
       { ...bands[0]!, revisionId: "rev-1", revisedAt: "2026-11-09T00:00:00+05:30" }, // actually latest, placed first
     ];
     render(<IpoDetailSummary ipo={ipo} priceBands={shuffled} />);
-    expect(screen.getByText(new RegExp(`As of 2026-11-09`))).toBeInTheDocument();
+    expect(screen.getByText(/As of 9 Nov 2026, 00:00 IST/)).toBeInTheDocument();
   });
 
   it("has no detectable accessibility violations", async () => {

@@ -49,4 +49,23 @@ describe("IpoExplorerPage", () => {
     const { container } = await renderExplorer({});
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("reports the visible range from the actual paged result", async () => {
+    await renderExplorer({ pageSize: "5", page: "2" });
+    expect(screen.getByText("Showing 6–10 of 20")).toBeInTheDocument();
+  });
+
+  it("reports no matches instead of an impossible range when the result is empty", async () => {
+    await renderExplorer({ search: "no such ipo exists" });
+    expect(screen.getByText("No matching IPOs")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing \d/)).not.toBeInTheDocument();
+  });
+
+  it("shows formatted calendar dates and status labels, not raw ISO dates or 'draft'", async () => {
+    const { container } = await renderExplorer({ pageSize: "50" });
+    const table = container.querySelector("table")!;
+    expect(table.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(table.textContent).not.toMatch(/\bdraft\b/i);
+    expect(screen.getAllByText("10 Nov 2026").length).toBeGreaterThan(0);
+  });
 });

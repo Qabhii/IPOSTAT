@@ -8,7 +8,7 @@ import {
   type GmpObservation,
 } from "@ipo-stat/contracts";
 import { describe, expect, it } from "vitest";
-import { formatCalendarDate, formatInrCompact, formatMultiple, formatPriceBand } from "@/lib/format";
+import { formatCalendarDate, formatInrCompact, formatMultiple, formatPriceBand, formatTimestamp } from "@/lib/format";
 import {
   highestLatestGmpRows,
   latestAvailableGmp,
@@ -103,6 +103,21 @@ describe("formatCalendarDate", () => {
   it("returns malformed input unchanged rather than inventing a date", () => {
     expect(formatCalendarDate("not a date")).toBe("not a date");
     expect(formatCalendarDate("2026-13-01")).toBe("2026-13-01");
+  });
+});
+
+describe("formatTimestamp", () => {
+  it("formats the written date and time without converting time zones", () => {
+    expect(formatTimestamp("2026-11-05T12:00:00+05:30")).toBe("5 Nov 2026, 12:00 IST");
+    expect(formatTimestamp("2026-11-05T00:30:00+05:30")).toBe("5 Nov 2026, 00:30 IST");
+    expect(formatTimestamp("2026-11-05T03:30:00Z")).toBe("5 Nov 2026, 03:30 UTC");
+    expect(formatTimestamp("2026-11-05T03:30:00-04:00")).toBe("5 Nov 2026, 03:30 UTC-04:00");
+  });
+
+  it("returns malformed input unchanged", () => {
+    expect(formatTimestamp("2026-11-05")).toBe("2026-11-05");
+    expect(formatTimestamp("garbage")).toBe("garbage");
+    expect(formatTimestamp("2026-13-05T12:00:00Z")).toBe("2026-13-05T12:00:00Z");
   });
 });
 

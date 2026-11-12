@@ -13,6 +13,7 @@ import { IpoSearchForm } from "@/components/ipos/IpoSearchForm";
 import { SortableHeader } from "@/components/ipos/SortableHeader";
 import { buildExplorerHref } from "@/components/ipos/explorerLinks";
 import { PageContainer } from "@/components/PageContainer";
+import { formatCalendarDate, formatStatus } from "@/lib/format";
 
 export default async function IpoExplorerPage({
   searchParams,
@@ -26,68 +27,106 @@ export default async function IpoExplorerPage({
   const sorted = sortIpos(filtered, query.sortBy, query.sortDirection);
   const paged = paginate(sorted, query.page, query.pageSize);
 
+  const firstShown = paged.totalItems === 0 ? 0 : (paged.page - 1) * paged.pageSize + 1;
+  const lastShown = Math.min(paged.page * paged.pageSize, paged.totalItems);
+
   return (
-    <PageContainer>
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-slate-900">IPO Explorer</h1>
-        <SyntheticDataBadge />
-      </div>
-      <p className="max-w-2xl text-sm text-slate-600">
-        Browse synthetic Mainboard and SME offerings by category and status. Every
-        figure here is invented demo data for interface review only.
-      </p>
+    <>
+      <header className="bg-ink-950 text-paper-50">
+        <div className="mx-auto max-w-page px-4 pb-10 pt-10 sm:px-6 lg:px-8">
+          <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-ink-200">
+            <span aria-hidden="true" className="h-px w-10 bg-brand-400" />
+            Mainboard &amp; SME
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+            <h1 className="font-display text-4xl font-semibold leading-tight">IPO Explorer</h1>
+            <SyntheticDataBadge />
+          </div>
+          <p className="mt-3 max-w-2xl text-ink-200">
+            Browse synthetic Mainboard and SME offerings by category and status. Every figure here
+            is invented demo data for interface review only.
+          </p>
+        </div>
+      </header>
 
-      <IpoFilterBar query={query} />
-      <IpoSearchForm query={query} />
+      <PageContainer>
+        <div className="space-y-6">
+          <section
+            aria-label="Filter and search"
+            className="space-y-5 rounded-lg border border-paper-300 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <IpoFilterBar query={query} />
+            <IpoSearchForm query={query} />
+          </section>
 
-      <DataTable
-        caption="IPO list, filtered and sorted"
-        emptyMessage="No IPOs match these filters."
-        rows={paged.items}
-        rowKey={(ipo) => ipo.id}
-        columns={[
-          {
-            key: "name",
-            header: <SortableHeader query={query} field="name" label="Name" />,
-            render: (ipo) => (
-              <Link
-                href={`/ipos/${ipo.id}`}
-                className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-              >
-                {ipo.name}
-              </Link>
-            ),
-          },
-          {
-            key: "offeringType",
-            header: "Category",
-            render: (ipo) => <Badge tone="info">{ipo.offeringType.toUpperCase()}</Badge>,
-          },
-          {
-            key: "status",
-            header: "Status",
-            render: (ipo) => <span className="capitalize">{ipo.status === "draft" ? "upcoming" : ipo.status}</span>,
-          },
-          {
-            key: "openDate",
-            header: <SortableHeader query={query} field="openDate" label="Open" />,
-            render: (ipo) => ipo.openDate,
-          },
-          {
-            key: "closeDate",
-            header: <SortableHeader query={query} field="closeDate" label="Close" />,
-            render: (ipo) => ipo.closeDate,
-          },
-        ]}
-      />
+          <section
+            aria-labelledby="results-heading"
+            className="rounded-lg border border-paper-300 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="results-heading" className="font-display text-2xl font-semibold text-ink-950">
+                IPOs
+              </h2>
+              <p className="text-sm text-ink-600" aria-live="polite">
+                {paged.totalItems === 0
+                  ? "No matching IPOs"
+                  : `Showing ${firstShown}–${lastShown} of ${paged.totalItems}`}
+              </p>
+            </div>
 
-      <Pagination
-        page={paged.page}
-        totalPages={paged.totalPages}
-        buildHref={(page) => buildExplorerHref(query, { page })}
-      />
-    </div>
-    </PageContainer>
+            <DataTable
+              caption="IPO list, filtered and sorted"
+              emptyMessage="No IPOs match these filters."
+              rows={paged.items}
+              rowKey={(ipo) => ipo.id}
+              columns={[
+                {
+                  key: "name",
+                  header: <SortableHeader query={query} field="name" label="Name" />,
+                  render: (ipo) => (
+                    <Link
+                      href={`/ipos/${ipo.id}`}
+                      className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                    >
+                      {ipo.name}
+                    </Link>
+                  ),
+                },
+                {
+                  key: "offeringType",
+                  header: "Category",
+                  render: (ipo) => (
+                    <Badge tone="info">{ipo.offeringType === "sme" ? "SME" : "Mainboard"}</Badge>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (ipo) => formatStatus(ipo.status),
+                },
+                {
+                  key: "openDate",
+                  header: <SortableHeader query={query} field="openDate" label="Open" />,
+                  render: (ipo) => <span className="whitespace-nowrap">{formatCalendarDate(ipo.openDate)}</span>,
+                },
+                {
+                  key: "closeDate",
+                  header: <SortableHeader query={query} field="closeDate" label="Close" />,
+                  render: (ipo) => <span className="whitespace-nowrap">{formatCalendarDate(ipo.closeDate)}</span>,
+                },
+              ]}
+            />
+
+            <div className="mt-5 border-t border-paper-200 pt-5">
+              <Pagination
+                page={paged.page}
+                totalPages={paged.totalPages}
+                buildHref={(page) => buildExplorerHref(query, { page })}
+              />
+            </div>
+          </section>
+        </div>
+      </PageContainer>
+    </>
   );
 }

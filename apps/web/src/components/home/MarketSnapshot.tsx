@@ -77,7 +77,7 @@ export function MarketSnapshot() {
           </p>
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <SnapshotCard id="snapshot-gmp" title="Highest latest GMP" Icon={TrendIcon} viewAllHref="/ipos">
             <DataTable
               compact

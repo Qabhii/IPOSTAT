@@ -8,17 +8,15 @@ import {
   selectLatestPriceBand,
   sortGmpHistoryChronologically,
   type Paise,
-  type SubscriptionCategory,
 } from "@ipo-stat/contracts";
 import { MetricStat, TrendChart } from "@ipo-stat/ui";
-import { formatCalendarDate, formatMultiple, formatPriceBandCompact, formatStatus } from "@/lib/format";
+import { formatCalendarDate, formatPriceBandCompact, formatStatus } from "@/lib/format";
+import { SubscriptionBreakdown } from "@/components/ipos/SubscriptionBreakdown";
 import { latestAvailableGmp } from "./snapshotData";
 
 /** The synthetic IPO the hero preview and "View Research Demo" both show. */
 export const DEMO_IPO_ID = "demo-mb-01";
 
-const CATEGORY_LABEL: Record<SubscriptionCategory, string> = { qib: "QIB", nii: "NII", retail: "Retail" };
-const CATEGORY_ORDER: SubscriptionCategory[] = ["qib", "nii", "retail"];
 
 /** Static labels mirroring the product's sidebar; decorative, not navigation. */
 const SIDEBAR = ["Overview", "IPO Explorer", "Research", "Screeners", "Watchlist", "Dashboard"];
@@ -40,10 +38,6 @@ export function ResearchPreview() {
   const gmpHistory = sortGmpHistoryChronologically(SYNTHETIC_GMP.filter((o) => o.ipoId === ipo.id));
   const latestGmp = latestAvailableGmp(gmpHistory);
   const subscriptions = SYNTHETIC_SUBSCRIPTIONS.filter((s) => s.ipoId === ipo.id);
-  const availableMultiples = subscriptions.flatMap((s) =>
-    s.subscription.status === "available" ? [s.subscription.value as number] : [],
-  );
-  const barScale = Math.max(...availableMultiples, 1);
 
   return (
     <figure
@@ -91,33 +85,12 @@ export function ResearchPreview() {
             <MetricStat tone="dark" label="Closes" value={<span className="whitespace-nowrap">{formatCalendarDate(ipo.closeDate)}</span>} />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <section aria-labelledby="preview-subscription" className="rounded-lg border border-ink-800 p-4">
               <h3 id="preview-subscription" className="mb-3 text-sm font-semibold text-paper-50">
                 Subscription by category
               </h3>
-              <ul className="space-y-2.5">
-                {CATEGORY_ORDER.map((category) => {
-                  const observation = subscriptions.find((s) => s.category === category)?.subscription;
-                  const value = observation?.status === "available" ? (observation.value as number) : null;
-                  return (
-                    <li key={category} className="grid grid-cols-[3rem_1fr_auto] items-center gap-3 text-xs">
-                      <span className="text-ink-200">{CATEGORY_LABEL[category]}</span>
-                      <span aria-hidden="true" className="h-1.5 rounded-full bg-ink-800">
-                        {value !== null ? (
-                          <span
-                            className="block h-full rounded-full bg-brand-400"
-                            style={{ width: `${Math.min(100, (value / barScale) * 100)}%` }}
-                          />
-                        ) : null}
-                      </span>
-                      <span className="tabular text-right font-medium text-paper-50">
-                        {value !== null ? formatMultiple(value) : "Not yet available"}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <SubscriptionBreakdown observations={subscriptions} tone="dark" showAsOf={false} />
             </section>
 
             <section aria-labelledby="preview-gmp" className="rounded-lg border border-ink-800 p-4">

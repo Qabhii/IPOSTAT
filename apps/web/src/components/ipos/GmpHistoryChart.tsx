@@ -1,6 +1,11 @@
-import { DataTable, SyntheticDataBadge, TrendChart } from "@ipo-stat/ui";
+import { DataTable, TrendChart } from "@ipo-stat/ui";
 import { formatPaiseAsInr, type GmpObservation, type Paise } from "@ipo-stat/contracts";
+import { formatCalendarDate, formatTimestamp } from "@/lib/format";
 
+/**
+ * GMP history chart plus the observations table that backs it. The table
+ * is the full textual record; the chart is a visual summary of it.
+ */
 export function GmpHistorySection({
   ipoName,
   observations,
@@ -19,42 +24,43 @@ export function GmpHistorySection({
   }));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-slate-600">Chart</h3>
-        <SyntheticDataBadge />
-      </div>
+    <div className="space-y-6">
       <TrendChart
         title={`GMP history for ${ipoName}`}
-        description="Synthetic, indicative grey market premium observations over time. Gaps in the line mean the observation is unavailable, not zero."
+        description="Synthetic, indicative grey market premium observations over time. A dashed line marks an observation with no value; it is not a zero."
         points={points}
+        width={640}
+        height={240}
         valueFormatter={(value) => formatPaiseAsInr(value as Paise)}
+        labelFormatter={(label) => formatCalendarDate(label)}
       />
-      <h3 className="text-sm font-medium text-slate-600">Observations</h3>
-      <DataTable
-        caption={`GMP observations table for ${ipoName}`}
-        emptyMessage="No GMP observations recorded for this IPO."
-        rows={observations}
-        rowKey={(_obs, index) => `gmp-${index}`}
-        columns={[
-          {
-            key: "observedAt",
-            header: "Observed at",
-            render: (obs) => obs.observedAt,
-          },
-          {
-            key: "value",
-            header: "GMP",
-            align: "right",
-            render: (obs) =>
-              obs.gmp.status === "available" ? (
-                formatPaiseAsInr(obs.gmp.value)
-              ) : (
-                <span className="italic text-slate-600">Unavailable — {obs.gmp.reason}</span>
-              ),
-          },
-        ]}
-      />
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-ink-900">Observations</h3>
+        <DataTable
+          caption={`GMP observations table for ${ipoName}`}
+          emptyMessage="No GMP observations recorded for this IPO."
+          rows={observations}
+          rowKey={(_obs, index) => `gmp-${index}`}
+          columns={[
+            {
+              key: "observedAt",
+              header: "Observed at",
+              render: (obs) => formatTimestamp(obs.observedAt),
+            },
+            {
+              key: "value",
+              header: "GMP",
+              align: "right",
+              render: (obs) =>
+                obs.gmp.status === "available" ? (
+                  <span className="font-semibold">{formatPaiseAsInr(obs.gmp.value)}</span>
+                ) : (
+                  <span className="italic text-ink-600">Unavailable — {obs.gmp.reason}</span>
+                ),
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }

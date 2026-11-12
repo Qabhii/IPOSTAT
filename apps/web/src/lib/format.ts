@@ -18,6 +18,22 @@ export function formatCalendarDate(value: string, { withYear = true } = {}): str
   return withYear ? `${Number(day)} ${monthName} ${year}` : `${Number(day)} ${monthName}`;
 }
 
+/**
+ * Formats an ISO-8601 timestamp as "5 Nov 2026, 12:00 IST" (or the written
+ * UTC offset when it isn't +05:30), reading the date and time exactly as
+ * written — no Date parsing, so nothing shifts with the viewer's timezone.
+ * Returns the input unchanged if it isn't a well-formed timestamp.
+ */
+export function formatTimestamp(value: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return value;
+  const [, date, hh, mm, zone] = match;
+  const formattedDate = formatCalendarDate(date!);
+  if (formattedDate === date) return value;
+  const zoneLabel = zone === "+05:30" ? "IST" : zone === "Z" ? "UTC" : `UTC${zone}`;
+  return `${formattedDate}, ${hh}:${mm} ${zoneLabel}`;
+}
+
 export function formatPriceBand(band: PriceBandRevision | undefined): string {
   if (!band) return "Not yet announced";
   return `${formatPaiseAsInr(band.priceLow)} – ${formatPaiseAsInr(band.priceHigh)}`;
