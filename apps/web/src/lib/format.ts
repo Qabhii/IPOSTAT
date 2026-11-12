@@ -1,37 +1,43 @@
 import { formatPaiseAsInr, type Paise, type PriceBandRevision } from "@ipo-stat/contracts";
+import { parseCalendarDate, parseTimestamp } from "./isoDate";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * Formats the calendar date at the start of a "YYYY-MM-DD" or ISO-8601
- * string as "10 Nov 2026", using the date exactly as written. It never goes
- * through `Date`, so the output can't shift with the server's or browser's
- * timezone. Returns the input unchanged if it doesn't start with a
- * well-formed date, rather than inventing one.
+ * Shown in place of a date or timestamp that fails strict validation. An
+ * impossible value is never displayed as if it were real (e.g. the raw
+ * "2026-02-30") and never normalized into a different, real date.
+ */
+export const INVALID_DATE_LABEL = "Invalid date";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Formats a "YYYY-MM-DD" date, or the date part of a valid ISO-8601
+ * timestamp, as "10 Nov 2026", using the date exactly as written. It never
+ * goes through `Date`, so the output can't shift with the server's or
+ * browser's timezone. Anything that isn't a real calendar date (or a fully
+ * valid timestamp) returns INVALID_DATE_LABEL.
  */
 export function formatCalendarDate(value: string, { withYear = true } = {}): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return value;
-  const [, year, month, day] = match;
-  const monthName = MONTHS[Number(month) - 1];
-  if (!monthName) return value;
-  return withYear ? `${Number(day)} ${monthName} ${year}` : `${Number(day)} ${monthName}`;
+  const parts = parseCalendarDate(value) ?? parseTimestamp(value);
+  if (!parts) return INVALID_DATE_LABEL;
+  const monthName = MONTHS[parts.month - 1]!;
+  return withYear ? `${parts.day} ${monthName} ${parts.year}` : `${parts.day} ${monthName}`;
 }
 
 /**
  * Formats an ISO-8601 timestamp as "5 Nov 2026, 12:00 IST" (or the written
  * UTC offset when it isn't +05:30), reading the date and time exactly as
  * written — no Date parsing, so nothing shifts with the viewer's timezone.
- * Returns the input unchanged if it isn't a well-formed timestamp.
+ * Anything that fails strict validation (impossible date, out-of-range time
+ * or offset, missing zone) returns INVALID_DATE_LABEL.
  */
 export function formatTimestamp(value: string): string {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
-  if (!match) return value;
-  const [, date, hh, mm, zone] = match;
-  const formattedDate = formatCalendarDate(date!);
-  if (formattedDate === date) return value;
-  const zoneLabel = zone === "+05:30" ? "IST" : zone === "Z" ? "UTC" : `UTC${zone}`;
-  return `${formattedDate}, ${hh}:${mm} ${zoneLabel}`;
+  const parts = parseTimestamp(value);
+  if (!parts) return INVALID_DATE_LABEL;
+  const zoneLabel = parts.zone === "+05:30" ? "IST" : parts.zone === "Z" ? "UTC" : `UTC${parts.zone}`;
+  return `${formatCalendarDate(value)}, ${pad2(parts.hour)}:${pad2(parts.minute)} ${zoneLabel}`;
 }
 
 export function formatPriceBand(band: PriceBandRevision | undefined): string {

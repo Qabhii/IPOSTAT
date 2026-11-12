@@ -100,9 +100,11 @@ describe("formatCalendarDate", () => {
     expect(formatCalendarDate("2026-01-05", { withYear: false })).toBe("5 Jan");
   });
 
-  it("returns malformed input unchanged rather than inventing a date", () => {
-    expect(formatCalendarDate("not a date")).toBe("not a date");
-    expect(formatCalendarDate("2026-13-01")).toBe("2026-13-01");
+  // Fallback changed by Codex redesign review finding 3: an explicit label
+  // instead of echoing the raw string (strict cases live in lib/format.test.ts).
+  it("shows the invalid-date label for malformed input rather than inventing a date", () => {
+    expect(formatCalendarDate("not a date")).toBe("Invalid date");
+    expect(formatCalendarDate("2026-13-01")).toBe("Invalid date");
   });
 });
 
@@ -114,10 +116,10 @@ describe("formatTimestamp", () => {
     expect(formatTimestamp("2026-11-05T03:30:00-04:00")).toBe("5 Nov 2026, 03:30 UTC-04:00");
   });
 
-  it("returns malformed input unchanged", () => {
-    expect(formatTimestamp("2026-11-05")).toBe("2026-11-05");
-    expect(formatTimestamp("garbage")).toBe("garbage");
-    expect(formatTimestamp("2026-13-05T12:00:00Z")).toBe("2026-13-05T12:00:00Z");
+  it("shows the invalid-date label for malformed input", () => {
+    expect(formatTimestamp("2026-11-05")).toBe("Invalid date");
+    expect(formatTimestamp("garbage")).toBe("Invalid date");
+    expect(formatTimestamp("2026-13-05T12:00:00Z")).toBe("Invalid date");
   });
 });
 
