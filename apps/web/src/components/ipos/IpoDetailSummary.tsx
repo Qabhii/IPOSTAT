@@ -25,7 +25,7 @@ export function IpoDetailSummary({
             <li>
               <Link
                 href="/ipos"
-                className="rounded-sm text-ink-200 underline-offset-4 hover:text-brand-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                className="inline-flex min-h-6 items-center rounded-sm text-ink-200 underline-offset-4 hover:text-brand-300 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
               >
                 IPO Explorer
               </Link>

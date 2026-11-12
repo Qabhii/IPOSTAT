@@ -17,7 +17,7 @@ export function SortableHeader({
   return (
     <a
       href={buildSortHref(query, field)}
-      className="inline-flex items-center gap-1 hover:text-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      className="inline-flex min-h-6 items-center gap-1 hover:text-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       aria-label={`Sort by ${label}, currently ${currentLabel}. Click to sort ${nextDirectionLabel}.`}
     >
       {label}

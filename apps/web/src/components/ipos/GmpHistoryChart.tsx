@@ -30,7 +30,7 @@ export function GmpHistorySection({
         description="Synthetic, indicative grey market premium observations over time. A dashed line marks an observation with no value; it is not a zero."
         points={points}
         width={640}
-        height={240}
+        height={220}
         valueFormatter={(value) => formatPaiseAsInr(value as Paise)}
         labelFormatter={(label) => formatCalendarDate(label)}
       />
@@ -45,7 +45,7 @@ export function GmpHistorySection({
             {
               key: "observedAt",
               header: "Observed at",
-              render: (obs) => formatTimestamp(obs.observedAt),
+              render: (obs) => <span className="whitespace-nowrap">{formatTimestamp(obs.observedAt)}</span>,
             },
             {
               key: "value",

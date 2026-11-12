@@ -86,7 +86,7 @@ export default async function IpoExplorerPage({
                   render: (ipo) => (
                     <Link
                       href={`/ipos/${ipo.id}`}
-                      className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                      className="inline-block min-w-[11rem] font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                     >
                       {ipo.name}
                     </Link>

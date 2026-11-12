@@ -126,7 +126,7 @@ describe("TrendChart", () => {
         labelFormatter={(l) => l.slice(0, 10)}
       />,
     );
-    const texts = [...container.querySelectorAll("text")].map((t) => t.textContent);
+    const texts = [...container.querySelectorAll("[data-axis-label]")].map((t) => t.textContent);
     expect(texts).toContain("₹30");
     expect(texts).toContain("₹10");
     expect(texts).toContain("2026-11-01");
@@ -156,6 +156,25 @@ describe("TrendChart", () => {
       ),
     ).not.toThrow();
     expect(received.every((v) => v === 1001 || v === 2000)).toBe(true);
+  });
+
+  it("renders axis labels as aria-hidden HTML outside the SVG, so they keep a fixed size at any chart width", () => {
+    const { container } = render(
+      <TrendChart
+        title="t"
+        description="d"
+        points={[
+          { label: "a", value: 10 },
+          { label: "b", value: 20 },
+        ]}
+      />,
+    );
+    expect(container.querySelectorAll("svg text")).toHaveLength(0);
+    const labels = container.querySelectorAll("[data-axis-label]");
+    expect(labels.length).toBe(4);
+    for (const label of labels) {
+      expect(label.closest("[aria-hidden='true']")).not.toBeNull();
+    }
   });
 
   it("applies token colour classes for each tone instead of hard-coded colours", () => {

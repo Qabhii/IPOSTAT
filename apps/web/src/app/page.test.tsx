@@ -69,7 +69,7 @@ describe("LandingPage", () => {
     const qibRow = within(preview).getByText("QIB").closest("li")!;
     expect(qibRow).toHaveTextContent("Not yet available");
     // Latest *available* GMP is ₹18.00; the later observation has no value.
-    expect(within(preview).getByText("₹18.00", { selector: "span" })).toBeInTheDocument();
+    expect(within(preview).getByText(/Latest available/)).toHaveTextContent("Latest available ₹18.00");
   });
 
   it("has no detectable accessibility violations", async () => {
