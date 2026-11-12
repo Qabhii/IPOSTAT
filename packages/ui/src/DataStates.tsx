@@ -13,9 +13,19 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-export function EmptyState({ message }: { message: string }) {
+/**
+ * Text colour per surface tone, exported for contrast regression tests.
+ * `dark` exists because ink-600 on a navy surface is 1.79:1 (Codex redesign
+ * review, finding 1); ink-300 is 7.27:1 on ink-900.
+ */
+export const EMPTY_STATE_TONES = {
+  light: "text-ink-600",
+  dark: "text-ink-300",
+} as const;
+
+export function EmptyState({ message, tone = "light" }: { message: string; tone?: "light" | "dark" }) {
   return (
-    <div role="status" className="py-8 text-center text-sm text-ink-600">
+    <div role="status" className={`py-8 text-center text-sm ${EMPTY_STATE_TONES[tone]}`}>
       {message}
     </div>
   );

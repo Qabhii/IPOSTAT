@@ -20,7 +20,18 @@ export interface TrendChartProps {
   tone?: "light" | "dark";
 }
 
-const TONES = {
+/**
+ * Colour classes per tone, exported so contrast can be regression-tested
+ * against the design tokens. Intended surfaces: `light` on white/paper,
+ * `dark` on ink-900/ink-950.
+ *
+ * `line` and `gap` are meaningful graphics (WCAG 1.4.11, at least 3:1);
+ * `label` is text (1.4.3, at least 4.5:1). `grid` is decorative and
+ * deliberately faint. The dark `gap` was ink-500 (2.55:1 on ink-900,
+ * Codex redesign review, finding 1); ink-400 is 4.19:1 on ink-900 and
+ * 4.52:1 on ink-950 while staying visually secondary to the data line.
+ */
+export const TREND_CHART_TONES = {
   light: {
     line: "text-brand-700",
     grid: "text-ink-200",
@@ -31,7 +42,7 @@ const TONES = {
     line: "text-brand-400",
     grid: "text-ink-700",
     label: "text-ink-300",
-    gap: "text-ink-500",
+    gap: "text-ink-400",
   },
 } as const;
 
@@ -66,10 +77,10 @@ export function TrendChart({
   const available = points.filter(isPlottable);
 
   if (available.length === 0) {
-    return <EmptyState message="No synthetic data points are available to chart yet." />;
+    return <EmptyState tone={tone} message="No synthetic data points are available to chart yet." />;
   }
 
-  const colors = TONES[tone];
+  const colors = TREND_CHART_TONES[tone];
   // Axis labels are HTML outside the SVG (see below), so the plot only
   // needs a small inset for the point markers.
   const padLeft = 8;

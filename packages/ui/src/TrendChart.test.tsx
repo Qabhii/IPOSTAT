@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { describe, expect, it } from "vitest";
-import { TrendChart } from "./TrendChart";
+import { EMPTY_STATE_TONES } from "./DataStates";
+import { TREND_CHART_TONES, TrendChart } from "./TrendChart";
 
 describe("TrendChart", () => {
   it("renders an accessible svg with title and description", () => {
@@ -175,6 +176,47 @@ describe("TrendChart", () => {
     for (const label of labels) {
       expect(label.closest("[aria-hidden='true']")).not.toBeNull();
     }
+  });
+
+  describe("dark tone (Codex redesign review, finding 1)", () => {
+    it("draws the missing-observation marker with the dark gap token, not the old ink-500", () => {
+      const { container } = render(
+        <TrendChart
+          title="t"
+          description="d"
+          tone="dark"
+          points={[
+            { label: "Day 1", value: 10 },
+            { label: "Day 2", value: null },
+            { label: "Day 3", value: 20 },
+          ]}
+        />,
+      );
+      const gap = container.querySelector('line[stroke-dasharray="3 3"]');
+      expect(gap?.getAttribute("class")).toBe(TREND_CHART_TONES.dark.gap);
+      expect(gap?.getAttribute("class")).not.toContain("ink-500");
+      // The values themselves are untouched: two plotted points, one gap.
+      expect(container.querySelectorAll("circle")).toHaveLength(2);
+    });
+
+    it.each([
+      ["an empty dataset", []],
+      ["an all-unavailable dataset", [{ label: "Day 1", value: null }, { label: "Day 2", value: null }]],
+    ])("renders %s as dark-tone empty text, not the light-surface colour", (_name, points) => {
+      render(<TrendChart title="t" description="d" tone="dark" points={points} />);
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent(/No synthetic data points are available/);
+      expect(status.className).toContain(EMPTY_STATE_TONES.dark);
+      expect(status.className).not.toContain("text-ink-600");
+    });
+
+    it.each([
+      ["an empty dataset", []],
+      ["an all-unavailable dataset", [{ label: "Day 1", value: null }]],
+    ])("keeps the light-tone empty text for %s by default", (_name, points) => {
+      render(<TrendChart title="t" description="d" points={points} />);
+      expect(screen.getByRole("status").className).toContain(EMPTY_STATE_TONES.light);
+    });
   });
 
   it("applies token colour classes for each tone instead of hard-coded colours", () => {

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { describe, expect, it } from "vitest";
-import { EmptyState, ErrorState, LoadingState, StaleDataNotice } from "./DataStates";
+import { EMPTY_STATE_TONES, EmptyState, ErrorState, LoadingState, StaleDataNotice } from "./DataStates";
 
 describe("DataStates", () => {
   it("LoadingState announces itself politely", () => {
@@ -14,6 +14,13 @@ describe("DataStates", () => {
   it("EmptyState renders the given message", () => {
     render(<EmptyState message="No IPOs match these filters." />);
     expect(screen.getByText("No IPOs match these filters.")).toBeInTheDocument();
+  });
+
+  it("EmptyState uses the light text token by default and the dark one on navy surfaces", () => {
+    const { rerender } = render(<EmptyState message="Nothing yet." />);
+    expect(screen.getByRole("status").className).toContain(EMPTY_STATE_TONES.light);
+    rerender(<EmptyState tone="dark" message="Nothing yet." />);
+    expect(screen.getByRole("status").className).toContain(EMPTY_STATE_TONES.dark);
   });
 
   it("ErrorState uses an alert role so assistive tech announces it immediately", () => {
