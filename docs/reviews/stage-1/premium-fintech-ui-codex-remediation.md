@@ -63,7 +63,7 @@ Valid output is unchanged:
 - the written date and time, with no timezone conversion;
 - "IST" for +05:30, "UTC" for Z, "UTC±HH:MM" otherwise.
 
-A test asserts that all 60 fixture dates and timestamps pass the strict rules, so no page shows the fallback.
+A test asserts that all 40 fixture dates and all 140 fixture timestamps pass the strict rules, so no page shows the fallback. The dates are each IPO's open and close date. The timestamps are 81 GMP observations, 39 available subscription observations and 20 price-band revisions.
 
 **MT-01 coordination; owner authorization needed.** `parseInstant` in `packages/contracts/src/query.ts` (used for ordering and for choosing the latest price band) still uses `Date.parse`, which rolls "2026-02-30" over to 1 March. Fixing it is a shared-contract change, so I did not make it.
 - **Proposed scope:** replace `parseInstant`'s validity check with the same rules (move `isoDate.ts` into contracts and export it). An invalid timestamp would then become `undefined` and follow the existing "invalid sorts last / excluded from latest" policy.
