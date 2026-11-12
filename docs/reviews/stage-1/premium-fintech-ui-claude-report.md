@@ -2,6 +2,8 @@
 
 **Status:** implemented and tested by Claude. **Not yet independently reviewed or accepted.** Stopped for Codex review.
 
+> **Update (2026-11-12):** Codex has since reviewed `2ca4fc6` (1 MAJOR, 3 MINOR, no BLOCKER). The fixes are recorded in `premium-fintech-ui-codex-remediation.md`, and the redesign is awaiting Codex re-review. It is still not owner-accepted. This report is otherwise kept as the original record.
+
 | | |
 | --- | --- |
 | Authorization | Approval A05 (2026-11-12) plus the owner decisions recorded under it in `docs/DECISIONS.md` (Fontsource fonts approved; data contracts unchanged) |
