@@ -78,7 +78,14 @@ export function ResearchPreview() {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-ink-800 bg-ink-950/40 p-4 sm:flex sm:flex-wrap sm:justify-between">
+          {/* Below `sm`, columns are at least 7.5rem (wider than the widest
+              value, e.g. "13 Nov 2026"), so two columns appear only when
+              they fit and the facts stack cleanly on the narrowest phones
+              instead of running into the card edge (Codex redesign review,
+              finding 2). */}
+          <div
+            data-testid="preview-issue-facts"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-x-6 gap-y-4 rounded-lg border border-ink-800 bg-ink-950/40 p-4 sm:flex sm:flex-wrap sm:justify-between">
             <MetricStat tone="dark" label="Price band" value={<span className="whitespace-nowrap">{formatPriceBandCompact(band)}</span>} />
             <MetricStat tone="dark" label="Lot size" value={<span className="whitespace-nowrap">{ipo.lotSize} shares</span>} />
             <MetricStat tone="dark" label="Opens" value={<span className="whitespace-nowrap">{formatCalendarDate(ipo.openDate)}</span>} />
