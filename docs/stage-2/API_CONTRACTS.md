@@ -1,6 +1,8 @@
-# Stage 2 — research service API contracts (PROPOSED, revision 2)
+# Stage 2 — research service API contracts (PROPOSED, revision 3)
 
 **Status:** PROPOSED, revised after Codex's REQUEST CHANGES review (F02, F09, F10, F12; see `CODEX_REMEDIATION_REPORT.md`). Nothing here is approved or implemented. The approval decisions are SD-07 (contracts) and SD-12 (service boundary), both **PENDING**.
+
+**Revision 3 (targeted remediation of Codex's review of `6a272cc`):** a **normative type definition for every endpoint** (section 3.1) with **machine-validated full synthetic examples** in `evidence/api_examples/` (generated and checked by `evidence/api_examples.py`); the full field-state union; `deliverUntil` on every response; **dynamic versus pinned** comparisons (section 5); a corrected statement about bulk extraction (section 1.1); the `suspended` status; persisted finality and authority on fields.
 
 **What changed from revision 1:**
 - The API is no longer described as "public and unauthenticated". It is an **internal research service** with enforced network and authentication boundaries. CORS is not access control (section 1).
@@ -23,7 +25,7 @@
 | **`apps/web` server** | `GET /v1/**` on the research service | **Service identity `svc-web`**: mutual TLS or a short-lived signed token (audience `research-service`, lifetime ≤ 5 min) from the secret store. The service has **no public ingress**: it listens on a private network interface only, reachable from `svc-web` and `svc-operator` hosts. Local development binds `127.0.0.1` and uses a synthetic dev token so the auth code path is exercised. | The authentication check is the control. Network placement is a second, independent layer (deployment decision, **PENDING**). |
 | **Operators** | A CLI on a trusted host. **No operator web UI or HTTP admin API in Stage 2.** | Database role `app_operator` plus a ticket/approval reference on every command (`operator_audit_log`). Two-person approval for rights changes and purges (**PENDING D07**). | Health and quarantine views are CLI output. |
 | **Third-party programs** (API consumers, partner sites, bots) | **Not offered.** | No keys are issued. | Provider licences may permit delivery to our own front end while prohibiting redistribution through an API. Any third-party API product needs its own licence review, rights channel (`third_party_api`), authentication, quotas and terms: a separate approval. |
-| **Export and scraping** | **No bulk export, CSV, JSON-dump, feed or sitemap-of-data endpoints.** | Rate limits, response caps, page-depth caps (6.4), and anomaly alerts on sequential crawling patterns. | Page-depth cap prevents walking the whole dataset through pagination. Robots and terms of use state the restriction. |
+| **Export and scraping** | **No bulk export, CSV, JSON-dump, feed or data-sitemap endpoints.** | Per-identity and per-IP rate limits; response-size and `pageSize` caps; enumeration-pattern alerts (sequential slugs, page walking, filter sweeps); terms of use; field minimisation | **These controls slow and expose extraction. They do not prevent it.** A per-query depth cap of 1,000 rows limits one query shape, but many different queries (filters, sorts, years, slugs) can enumerate far more over time. Whether the residual risk is acceptable for a given provider's redistribution clause is a **licensing question (PENDING)**, not something this design claims to solve. |
 
 ### 1.2 CORS and public access
 
@@ -61,30 +63,21 @@ Each route declares its **delivery channel** for the rights check (`DATA_MODEL.m
 - Crore display: `paise / 10^9`, grouped Indian-style, **two decimals only when needed**: 27,870,000,000,000 paise → "₹27,870 crore".
 - Rounding for display follows the metric's registry entry (`ROUND_HALF_EVEN`, scale stated).
 
-### 2.2 The `Field<T>` envelope
+### 2.2 The `Field<V>` envelope: full state union
 
-Every displayable fact is wrapped so state, provenance, timing and rights travel with the value.
+Every displayable fact is a discriminated union on `state`, so state, provenance, timing and rights travel with the value. Normative definitions are in section 3.1.
 
-```jsonc
-{
-  "state": "available",              // available | not_disclosed | not_applicable | unavailable | withheld_by_licence
-  "value": { "paise": 22200, "display": "₹222.00" },   // present ONLY when state = "available"
-  "class": "official_disclosure",    // official_disclosure | confirmed_result | third_party_observation | unofficial_indicator
-  "certainty": "confirmed",          // dates and event-derived values only: confirmed | tentative | estimated
-  "effective": { "date": "2027-01-12", "precision": "date" },  // or { "at": "...", "precision": "instant" }
-  "publishedAt": "2026-11-03T18:00:00+05:30",   // null if the source gave none
-  "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
-  "stale": false,                    // computed from lastVerifiedAt and the freshness policy
-  "sourceIds": ["src_synthetic_a"],  // keys into meta.sources; always [] when state = "withheld_by_licence"
-  "reason": null,                    // when state is not "available": e.g. "retracted_by_source", "input_rights"
-  "note": null
-}
-```
+| `state` | `value` | Provenance fields | Meaning |
+| --- | --- | --- | --- |
+| `available` | **present** | **all present** | A real value, including a real zero |
+| `not_disclosed` | absent (`null`) | present (a stored observation) | The issuer has not published it yet |
+| `not_applicable` | absent | present | Does not apply |
+| `unavailable` | absent | present if a stored observation says so (e.g. provider replacement); otherwise all `null` with `reason` (`no_observation`, `not_yet_valid`, `retracted_by_source`, `input_rights`, `scheme_unresolved`) | We do not have it |
+| `withheld_by_licence` | absent | **all `null`, `sourceIds = []`, `reason = null`, `note = null`** | We hold it but may not show it on this channel. **No hint**: no range, ordering, timestamps or source |
 
-Rules:
-- `value` is present **iff** `state = "available"`. A real zero is `available` with value 0.
-- `withheld_by_licence` carries no `value`, no source attribution beyond what the licence allows, and **no hint of the withheld value** (no range, no "above X").
-- `stale` is meaningful only for `available`. It never replaces the value.
+Provenance fields: `class`, `authority` (persisted `source_authority`), `certainty` (**non-null for date and instant values**), `finality` (`provisional`/`final`, only for fields with finality; **never inferred**), `valid` (`{from, precision, to}`), `publishedAt`, `lastVerifiedAt`, `stale`, `sourceIds` (non-empty, resolving in `meta.sources`). `stale` is computed from `lastVerifiedAt` and never replaces the value.
+
+**Final labels (N01).** "Final" is shown only when `finality = "final"`. "Final (exchange)" requires `authority = "exchange"`; a vendor-asserted final carries `class = "third_party_observation"`. The last intraday figure is never promoted to final by position.
 
 ### 2.3 Money examples, corrected (F09)
 
@@ -102,6 +95,7 @@ Rules:
 "meta": {
   "dataMode": "synthetic",            // synthetic | licensed (section 2.5)
   "generatedAt": "2026-11-12T09:00:00+05:30",
+  "deliverUntil": "2026-11-12T09:05:00+05:30",   // ABSOLUTE expiry; every cache layer may only shorten it (DATA_MODEL 7.4)
   "rightsEpoch": 17,
   "selectionPolicy": "sel-1",
   "sources": {
@@ -132,11 +126,122 @@ Rules:
 | `GET /v1/ipos/{idOrSlug}/gmp` | Unofficial GMP series; 404 `gmp-not-available` if no approved source | public_web_display |
 | `GET /v1/ipos/{idOrSlug}/revisions` | Revision history (keyset-paginated) | public_web_display |
 | `GET /v1/compare` | Comparison of 2–4 IPOs | public_web_display |
+| `POST /v1/compare/snapshots` | Pin a comparison (internal, `svc-web`, idempotent by descriptor hash); stores identities and metadata only | public_web_display |
+| `GET /v1/compare/snapshots/{snapshotId}` | Reproduce a pinned comparison (never re-selects) | public_web_display |
 | `GET /v1/compare/fields` | The metric registry | public_web_display |
 | `GET /v1/stats/subscription` | Historical subscription aggregates | public_web_display |
 | `GET /v1/stats/listing-performance` | Listing-gain distribution | public_web_display |
 | `GET /v1/sources` | Attribution and coverage per source (from manifests) | public_web_display |
 | `GET /v1/health/live`, `/v1/health/ready` | Liveness (unauthenticated, no detail) and readiness (service-authenticated) | n/a |
+
+### 3.1 Normative type definitions (all endpoints)
+
+TypeScript notation. Every property listed is **always present**; "nullable" means the value may be `null`. Full, validated examples for each endpoint are in `evidence/api_examples/` (see section 8).
+
+```ts
+type Instant = string;              // RFC 3339 with offset, strictly validated
+type IstDate = string;              // YYYY-MM-DD, strictly validated calendar date (Asia/Kolkata)
+type PricePaise  = { paise: number; display: string };   // integer, 0..2^53-1 (GMP only may be negative)
+type AmountPaise = { paise: string; display: string };   // /^-?(0|[1-9][0-9]*)$/, |value| <= 10^17; display consistent with paise
+type Ratio  = { value: string; scale: number; unit: "times" | "percent" };  // /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/, decimals == scale
+type Count  = number;               // integer >= 0, <= 2^53-1
+type Cls = "official_disclosure" | "confirmed_result" | "third_party_observation" | "unofficial_indicator";
+type Authority = "regulator" | "exchange" | "registrar" | "issuer_filing" | "vendor_derived" | "aggregator" | "operator_extract";
+type Reason = "no_observation" | "not_yet_valid" | "retracted_by_source" | "input_rights" | "scheme_unresolved";
+
+interface Provenance {
+  class: Cls; authority: Authority;
+  certainty: "confirmed" | "tentative" | "estimated" | null;       // non-null iff value is a date or instant
+  finality: "provisional" | "final" | null;                         // non-null only for finality fields
+  valid: { from: IstDate | Instant; precision: "date" | "instant"; to: IstDate | Instant | null };
+  publishedAt: Instant | null; lastVerifiedAt: Instant; stale: boolean;
+  sourceIds: string[];                                              // non-empty; keys of meta.sources
+}
+type NoProvenance = { class: null; authority: null; certainty: null; finality: null; valid: null;
+                      publishedAt: null; lastVerifiedAt: null; stale: null; sourceIds: [] };
+
+type Field<V> =
+  | ({ state: "available"; value: V; reason: null; note: string | null } & Provenance)
+  | ({ state: "not_disclosed" | "not_applicable"; value: null; reason: null; note: string | null } & Provenance)
+  | ({ state: "unavailable"; value: null; reason: Reason | null; note: string | null } & (Provenance | NoProvenance))
+  | ({ state: "withheld_by_licence"; value: null; reason: null; note: null } & NoProvenance);   // no hint
+
+interface Meta {
+  dataMode: "synthetic" | "licensed"; generatedAt: Instant; deliverUntil: Instant; rightsEpoch: number;
+  selectionPolicy: string; sources: Record<string, { name: string; kind: string; attribution: string | null; url: string | null }>;
+  disclaimers: string[];
+}
+type ListMeta = Meta & { page: number; pageSize: number; total: number; totalExact: boolean; withheldCount: number;
+                         sort: string; dir: "asc" | "desc"; dataCutoff: number };
+type KeysetMeta = Meta & { nextCursor: string | null; cursorExpiresAt?: Instant };
+
+type IpoStatus = { value: "announced"|"upcoming"|"open"|"suspended"|"closed"|"postponed"|"withdrawn"|"listed"|"unknown";
+                   postCloseStage: "bidding_closed"|"allotment_finalised"|"refunds_and_credit_done"|"listing_scheduled"|"trading_confirmed"|null;
+                   transitionUncertain: boolean; statusPrecision: "date" | "instant"; rule: string; reasons: string[] };
+
+interface IpoListItem { id: string; slug: string; name: string; board: "mainboard"|"sme"; exchanges: string[]; status: IpoStatus;
+  openDate: Field<IstDate>; closeDate: Field<IstDate>; listingDate: Field<IstDate>;
+  priceBandHigh: Field<PricePaise>; issueSize: Field<AmountPaise>; }
+// GET /v1/ipos, /upcoming, /history  ->  { data: IpoListItem[]; meta: ListMeta }
+
+interface IpoDetail extends Omit<IpoListItem, "openDate"|"closeDate"|"listingDate"|"priceBandHigh"|"issueSize"> {
+  issueMethod: "book_built" | "fixed_price"; sector: Field<string>;
+  dates: { open: Field<IstDate>; close: Field<IstDate>; allotment: Field<IstDate>; refund: Field<IstDate>; dematCredit: Field<IstDate>; listing: Field<IstDate> };
+  priceBand: { low: Field<PricePaise>; high: Field<PricePaise>; finalIssuePrice: Field<PricePaise> };
+  lot: { shares: Field<Count>; minLots: Field<Count>; minInvestment: Field<AmountPaise> };   // note labels the price basis
+  structure: { freshAmount: Field<AmountPaise>; ofsAmount: Field<AmountPaise>; totalAmount: Field<AmountPaise>; postIssueShares: Field<Count> };
+  subscriptionSummary: { total: Field<Ratio> };
+  listing: Array<{ exchange: string; open: Field<PricePaise>; high: Field<PricePaise>; low: Field<PricePaise>; close: Field<PricePaise>;
+                   gainOpen: Field<Ratio>; gainClose: Field<Ratio> }>;                       // empty until trading evidence exists
+  documents: Array<{ kind: "drhp"|"rhp"|"prospectus"|"addendum"|"basis_of_allotment"|"anchor_allocation"; url: string; publishedOn: IstDate; sourceId: string }>;
+}
+// GET /v1/ipos/{idOrSlug} -> { data: IpoDetail; meta: Meta }
+
+interface SubscriptionCell { categoryCode: string; bidDay: number; cutoff: Instant;
+  offeredBasis: "category_allocation"|"category_ex_anchor"|"net_offer_to_public"|"total_issue";
+  consolidationBasis: "exchange_consolidated"|"nse_only"|"bse_only"|"vendor_combined";
+  sharesOffered: Field<Count>; sharesBid: Field<Count>; times: Field<Ratio>; }
+// GET .../subscription -> { data: { scheme: { schemeId; board; exchange; basis: "effective_period"|"issue_specific"|"transitional_notice"; label };
+//   partitions: Record<string, string[]>;   // named antichains; never sum across or within a non-antichain set
+//   categories: Array<{ code; sourceLabel; aggregationRole: "leaf"|"subtotal"|"grand_total"; parentCode: string | null }>;
+//   matrix: SubscriptionCell[]; finalFigure: Field<Ratio> }; meta: Meta }
+
+// GET .../price-bands -> { data: { segments: Array<{ validFrom: IstDate; validTo: IstDate | null; low: Field<PricePaise>; high: Field<PricePaise> }>;
+//                                  finalIssuePrice: Field<PricePaise> }; meta: Meta }
+// GET .../financials  -> { data: { periods: Array<{ periodEnd: IstDate; periodKind: "fy"|"h1"|"9m"|"q"|"stub"; months: number;
+//                                  basis: "consolidated"|"standalone"; restated: boolean; revenue: Field<AmountPaise>; pat: Field<AmountPaise>; epsDiluted: Field<PricePaise> }> }; meta: Meta }
+// GET .../gmp         -> { data: { series: Array<{ effectiveAt: Instant; gmp: Field<PricePaise> }> }; meta: KeysetMeta }       // class always unofficial_indicator
+// GET .../revisions   -> { data: Array<{ fieldId: string; revisionNo: number; changeKind: "initial"|"update"|"correction"|"retraction";
+//                                  validFrom: IstDate | Instant | null; publishedAt: Instant | null; ingestedAt: Instant;
+//                                  previous: Field<unknown>; current: Field<unknown> }>; meta: KeysetMeta }   // a withheld revision is an entry, not a gap
+
+type Outcome = "value"|"unavailable"|"not_applicable"|"not_meaningful"|"invalid"|"withheld_by_licence";
+interface CompareCell { ipoId: string; outcome: Outcome; reason?: string; period: string | null; basis: string | null;
+                        inputs: Array<{ factIdentityId: string; revisionNo: number }>; field: Field<unknown> }
+interface CompareRow { fieldId: string; group: string; label: string; unit: "times"|"percent"|"money"; scale: number;
+                       asOfRule: "offer_time"|"latest_known"|"at_listing"; comparable: boolean; comparabilityReasons: string[]; cells: CompareCell[] }
+interface SnapshotDescriptor { selectionPolicy: string; metricRegistry: string; dataCutoff: number; validAt: Instant | null; knownAt: Instant | null;
+                               knowledgeBasis: "published" | null; headlineExchangePolicy: string; contentHash: string; hashScope?: "readable_cells_only" }
+// GET /v1/compare and GET /v1/compare/snapshots/{id} ->
+//   { data: { snapshotId?: string; ipos: Array<{id; name}>; rows: CompareRow[]; withheldCells?: Array<{fieldId; ipoId}> };
+//     meta: Meta & { mode: "dynamic"|"pinned"; snapshot: SnapshotDescriptor } }
+// POST /v1/compare/snapshots  body { ids; descriptor-controls }  ->  201 { snapshotId, descriptor }   (idempotent: same descriptor, same id)
+
+// GET /v1/compare/fields -> { data: Array<{ fieldId; group; label; unit; scale; asOfRule; definition; comparabilityRule;
+//                                  roundingMode: "half_even"; undefinedOutcomes: Outcome[] }>; meta: Meta }
+
+type Coverage = { nCohort: number; nIncluded: number; excluded: { unavailable: number; withheld_by_licence: number; not_meaningful: number; not_applicable: number } };
+// GET /v1/stats/subscription        -> { data: { board; fromYear; toYear; category; schemeFamily; median: Field<Ratio>; coverage: Coverage; smallSample: boolean }; meta: Meta }
+// GET /v1/stats/listing-performance -> { data: { board; fromYear; toYear; metric: "gain_open"|"gain_close"; exchangePolicy; median: Field<Ratio>;
+//                                  shareAboveIssuePrice: Field<Ratio>; coverage: Coverage; smallSample: boolean }; meta: Meta }
+// GET /v1/sources -> { data: Array<{ sourceId; name; kind; attribution: string | null;
+//                      coverage: Array<{ board; year; family; expectedCount: number | null; receivedCount: number;
+//                                        completeness: "complete"|"partial"|"unknown"; completedAt: Instant | null }> }>; meta: Meta }
+// GET /v1/health/live  -> { status: "ok" }                                              (unauthenticated, no detail)
+// GET /v1/health/ready -> { status: "ready"|"degraded"; rightsState: "ok"|"degraded"; rightsEpoch: number }   (service-authenticated)
+```
+
+**Defaults and bounds** are in section 4 per endpoint; **errors** per endpoint are the section 7 slugs that apply: every endpoint can return `service-auth-required`, `forbidden-service`, `origin-not-allowed`, `rate-limited`, `internal`, `rights-unavailable`, `unavailable`, `uri-too-long`; list endpoints add `invalid-query`, `page-out-of-range`; keyset endpoints add `invalid-cursor`, `cursor-expired`; item endpoints add `not-found`; compare adds `compare-count`, `ids-not-found`; snapshots add `snapshot-not-found`, `snapshot-unavailable`; `/gmp` adds `gmp-not-available`.
 
 ## 4. Query schemas
 
@@ -152,7 +257,7 @@ Rules:
 
 | Param | Type and bounds | Default | Notes |
 | --- | --- | --- | --- |
-| `status` | repeated enum: `announced`, `upcoming`, `open`, `closed`, `postponed`, `withdrawn`, `listed`, `unknown` | all except `unknown` | `/upcoming` forces `announced,upcoming,open`; `/history` forces `listed,withdrawn`. Passing a conflicting `status` is 400. |
+| `status` | repeated enum: `announced`, `upcoming`, `open`, `suspended`, `closed`, `postponed`, `withdrawn`, `listed`, `unknown` | all except `unknown` | `/upcoming` forces `announced,upcoming,open`; `/history` forces `listed,withdrawn`. Passing a conflicting `status` is 400. |
 | `board` | enum `mainboard`, `sme` | both | |
 | `exchange` | repeated enum `NSE`, `BSE`, `NSE_EMERGE`, `BSE_SME` | all | |
 | `year` | integer 1990–(current year + 1), listing/open year in IST | none | Mutually exclusive with `fromYear`/`toYear` (400 `invalid-query`) |
@@ -181,22 +286,11 @@ Rules:
 
 `total` counts rows matching the filters that are **visible under rights** (a withheld row still counts only if its identity fields may be shown; otherwise it is excluded and counted in `meta.withheldCount`).
 
-#### 4.2.1 `IpoListItem` (all fields mandatory in the schema; values may be non-`available`)
+#### 4.2.1 `IpoListItem`
 
-```jsonc
-{
-  "id": "…", "slug": "synthetic-example-industries-2027", "name": "Example Industries Ltd (illustrative)",
-  "board": "mainboard", "exchanges": ["NSE","BSE"],
-  "status": { "value": "upcoming", "postCloseStage": null, "transitionUncertain": false, "statusPrecision": "date", "rule": "status-v2", "reasons": [] },
-  "openDate":    { "state": "available", "value": "2027-01-12", "...": "(Field envelope)" },
-  "closeDate":   { "state": "available", "value": "2027-01-14", "...": "(Field envelope)" },
-  "listingDate": { "state": "not_disclosed", "...": "(Field envelope)" },
-  "priceBandHigh": { "state": "available", "value": { "paise": 22200, "display": "₹222.00" }, "...": "(Field envelope)" },
-  "issueSize": { "state": "available", "value": { "paise": "27870000000000", "display": "₹27,870 crore" }, "...": "(Field envelope)" }
-}
-```
+Defined in section 3.1. Full example: `evidence/api_examples/ipos.list.json` (three items: upcoming, listed, and an announced SME issue with undisclosed dates and a withheld issue size, ordered by `openDate` descending with the null last).
 
-(The `…` stands for the remaining standard `Field` keys of section 2.2; a conforming implementation always includes them. The contract tests generate full payloads from the Zod schema, not from this abbreviated text.)
+**List behaviour.** List endpoints are **dynamic, not snapshot-consistent**: if data changes between page requests, rows can move between pages. `meta.dataCutoff` states the commit sequence the page was computed at. Keyset endpoints (revisions, GMP) are stable because their cursor embeds `commit_seq ≤ X`. Cursors expire after **10 minutes** (`cursor-expired`, 410); a mismatched or malformed cursor is `invalid-cursor` (400). A response is never silently truncated.
 
 ### 4.3 `GET /v1/ipos/{idOrSlug}/revisions`
 
@@ -233,68 +327,49 @@ Response: `data.scheme` (`{ schemeId, board, label }`), `data.categories[]` (eac
 
 **Response-size limit (all routes):** a response over **256 KiB** is a server error (500 `response-too-large`, logged and alerted), because it indicates a bug in bounds. It is never silently truncated.
 
-## 5. Comparison (`GET /v1/compare`)
+## 5. Comparison: dynamic and pinned (F10)
 
-### 5.1 Snapshot controls (F10)
+Two different things share the word "comparison". Revision 2 treated a descriptor as enough to reproduce one; that fails after a revocation, because re-running selection substitutes the next source (`DATA_MODEL.md` 12.6).
+
+| | Dynamic (`GET /v1/compare`) | Pinned (`POST` then `GET /v1/compare/snapshots/{id}`) |
+| --- | --- | --- |
+| Selection | Re-run on every request with current data, policy and rights | **Never re-run**; cells come from the stored manifest |
+| `meta.mode` | `dynamic` | `pinned` |
+| Guarantee | none; may change | canonical content reproducible while readable; **never substituted** |
+
+### 5.1 Dynamic comparison controls
 
 | Param | Meaning | Default |
 | --- | --- | --- |
 | `ids` | **Required.** 2–4 distinct ids or slugs, comma-separated | — |
-| `validAt` | Instant for the Q1 question (`DATA_MODEL.md` 5.3) | now |
-| `knownAt` + `knowledgeBasis` | Q2 question: `published` | not set |
-| `dataCutoff` | `commit_seq` to pin the data | latest |
-| `selectionPolicy` | e.g. `sel-1` | current |
-| `metricRegistry` | e.g. `mr-1` | current |
-| `asOfRule` | `registry` (each metric's own rule) | `registry` |
+| `validAt` | Instant for the Q1 question | now |
+| `knownAt` | Q2 question (basis `published`) | not set |
+| `dataCutoff` | `commit_seq` to compute against | latest |
+| `selectionPolicy`, `metricRegistry` | e.g. `sel-1`, `mr-1` | current |
 
-The response includes the descriptor that reproduces it:
+**Offer-time precedence.** For metrics whose `asOfRule` is `offer_time`, the effective cutoffs are `min(request value, offer instant)`: explicit controls can only **tighten** a metric's own rule, never extend it past the offer instant (`DATA_MODEL.md` 12.5).
 
-```jsonc
-"meta": {
-  "snapshot": {
-    "id": "sha256:…",              // hash of the descriptor below
-    "validAt": "2026-11-12T09:00:00+05:30",
-    "knownAt": null, "knowledgeBasis": null,
-    "dataCutoff": 48211,
-    "selectionPolicy": "sel-1", "metricRegistry": "mr-1",
-    "rightsEpoch": 17
-  }
-}
-```
+A dynamic response carries `meta.snapshot` (the descriptor with `contentHash`) so a caller can pin it.
 
-Reproduction: calling with the same descriptor values returns the same non-withheld values. If rights have changed (`rightsEpoch` moved), withheld cells may appear but no other value changes. If the pinned data has been purged (rights termination, retention), the response is **410 `snapshot-unavailable`**, never silently different values.
+### 5.2 Pinning and reproducing
 
-### 5.2 Response
+`POST /v1/compare/snapshots` (internal, `svc-web` only) accepts the ids and controls, computes the comparison, stores the **manifest** (selected observation identities and selection-relevant metadata, never values) and returns `201 { snapshotId, descriptor }`. It is **idempotent**: the same descriptor returns the same id.
 
-```jsonc
-{
-  "data": {
-    "ipos": [ { "id": "…", "name": "Example Industries Ltd (illustrative)" }, { "id": "…", "name": "Sample Components Ltd (illustrative)" } ],
-    "rows": [
-      {
-        "fieldId": "pe_upper_band",
-        "group": "valuation",
-        "label": "P/E at upper price band",
-        "unit": "times", "scale": 2,
-        "asOfRule": "offer_time",
-        "comparable": false,
-        "comparabilityReasons": ["different_fiscal_year", "different_accounting_basis"],
-        "cells": [
-          { "ipoId": "…", "outcome": "value",
-            "field": { "state": "available", "value": { "value": "20.00", "scale": 2, "unit": "times" }, "...": "(Field envelope)" },
-            "period": "FY2026", "basis": "consolidated" },
-          { "ipoId": "…", "outcome": "not_meaningful", "reason": "eps_not_positive",
-            "field": { "state": "available", "...": "(Field envelope for EPS)" },
-            "period": "FY2025", "basis": "standalone" }
-        ]
-      }
-    ]
-  },
-  "meta": { "snapshot": { }, "disclaimers": ["no_recommendation", "synthetic_data"], "...": "" }
-}
-```
+`GET /v1/compare/snapshots/{snapshotId}`:
+1. Reads each pinned observation by identity. Observations are immutable, so content is the same.
+2. Applies the **current** read predicate to every input. A cell with any unreadable input is `withheld_by_licence` (no hint). **No other source or revision is substituted, and nothing is re-selected.**
+3. Recomputes each metric from the pinned inputs.
+4. Returns **410 `snapshot-unavailable`** once the manifest has outlived the shortest retention of its inputs.
 
-`cells[].outcome` is one of `value`, `unavailable`, `not_applicable`, `not_meaningful`, `invalid`, `withheld_by_licence`, matching `DATA_MODEL.md` 12.2. The API never returns rankings, scores, "winner" markers or recommendations.
+### 5.3 Canonical content versus mutable metadata
+
+- **Canonical content:** the descriptor and, per cell, `inputs`, `outcome`, the rounded value, `period`, `basis`, `comparable` and `comparabilityReasons`. `meta.snapshot.contentHash` is `sha256` over its canonical JSON.
+- **Mutable metadata, excluded from the hash:** `generatedAt`, `deliverUntil`, `rightsEpoch`, `lastVerifiedAt`, `stale`, attribution text, `requestId`, ETag.
+- **Reproducibility criterion:** for every still-readable cell the canonical content and hash are identical to the original. Withheld cells are listed in `data.withheldCells`, the hash is computed over readable cells only (`hashScope = readable_cells_only`), and timestamps and epochs may differ without failing the criterion. `api_examples.py` checks that changing `generatedAt` or `rightsEpoch` does not change the hash.
+
+### 5.4 Response
+
+Full examples: `evidence/api_examples/compare.dynamic.json` and `compare.pinned.json` (the pinned example shows one cell withheld after a revocation). `cells[].outcome` is one of `value`, `unavailable`, `not_applicable`, `not_meaningful`, `invalid`, `withheld_by_licence` (`DATA_MODEL.md` 12.2). The API never returns rankings, scores, "winner" markers or recommendations.
 
 ## 6. Security controls on the service
 
@@ -302,12 +377,12 @@ Reproduction: calling with the same descriptor values returns the same non-withh
 
 | Identity | Holds | May |
 | --- | --- | --- |
-| `svc-web` | A token or client certificate for the research service | Call `GET /v1/**` |
-| `svc-api` (the research service itself) | DB role `app_api` | Read delivery functions only |
+| `svc-web` | A token or client certificate for the research service | Call `GET /v1/**` and `POST /v1/compare/snapshots` |
+| `svc-api` (the research service itself) | DB role `app_api` | Execute delivery functions and `create_comparison_snapshot` only |
 | `svc-worker` | DB role `app_worker`, provider keys | Run ingestion functions |
 | `svc-operator` | DB role `app_operator` | CLI only |
 
-Timeouts (proposed; set under D09): server header timeout 10 s, request timeout 15 s, DB `statement_timeout` 3 s for API reads and 30 s for worker batches, `lock_timeout` 2 s, outbound provider connect 5 s and total 30 s. Request bodies are rejected (GET only).
+Timeouts (proposed; set under D09): server header timeout 10 s, request timeout 15 s, DB `statement_timeout` 3 s for API reads and 5 s for `commit_batch` (with `transaction_timeout` ≤ 10 s = lease TTL/3, `DATA_MODEL.md` 6.5), `lock_timeout` 2 s, outbound provider connect 5 s and total 30 s. Request bodies are rejected on every route except `POST /v1/compare/snapshots` (≤ 2 KiB, JSON, strict schema).
 
 ### 6.2 Query limits and indexes
 
@@ -352,7 +427,9 @@ All errors are `application/problem+json` with `type` (`https://ipostat.invalid/
 | `not-found` | 404 | Unknown IPO (also: id from the other data mode) |
 | `ids-not-found` | 404 | Compare with unknown ids (lists them) |
 | `gmp-not-available` | 404 | No approved GMP source |
-| `snapshot-unavailable` | 410 | Requested `dataCutoff`/registry/policy no longer reproducible |
+| `snapshot-not-found` | 404 | Unknown `snapshotId` |
+| `snapshot-unavailable` | 410 | A pinned snapshot's manifest has outlived the retention of its inputs |
+| `cursor-expired` | 410 | A keyset cursor older than 10 minutes |
 | `rate-limited` | 429 | Limit exceeded; includes `Retry-After` |
 | `response-too-large` | 500 | Safety bound (4.5) |
 | `internal` | 500 | Unexpected; generic text only |
@@ -374,11 +451,9 @@ Example:
 
 ## 8. Contract tests
 
-- Zod schemas parse **full** example payloads generated from the schemas (not the abbreviated text above). Example values are invented.
-- Property tests: no `Field` with a non-`available` state carries `value`; every `sourceIds` entry resolves in `meta.sources`; `withheld_by_licence` carries empty `sourceIds` and no value; `paise` for amounts is a string matching `^-?(0|[1-9][0-9]*)$` and for prices an integer.
-- **Money consistency vectors** (`DATA_MODEL.md` 11.4) and the **corrected example** pair (`"27870000000000"` ↔ "₹27,870 crore"); a regression test asserts the invalid pair `"278700000000000"` ↔ "₹27,870 crore" is rejected by the contract's display-consistency check.
-- Pagination and ordering: stable across repeated calls; ties broken by `ipo_id`; nulls last in both directions; depth cap and bounds produce the documented errors.
-- Snapshot reproducibility: same descriptor, same output; changed rights produce withheld, not different values; purged data produces 410.
-- Auth: no credential gives 401; wrong identity gives 403; `Origin` gives 403; health live is the only open route.
-- OpenAPI snapshot test so any change is reviewed.
-- Rights filter: a source without a usable grant for the channel never appears in any response (including revisions, comparison cells, stats lineage and ETags).
+- **Machine-validated examples.** `evidence/api_examples.py` generates `evidence/api_examples/*.json` (16 files, one per endpoint plus errors and health) and checks them against these rules: the field-state union (value iff `available`; withheld has no provenance and no hint; non-withheld provenance has non-empty resolving `sourceIds`; date-valued fields have `certainty`; `confirmed_result` requires `final`); money formats and display consistency (the invalid revision-1 pair `"278700000000000"` ↔ "₹27,870 crore" is rejected); ratio scale; list ordering (date descending, nulls last, `id` tie-break); depth cap; reserved-namespace synthetic ids and naming; subscription partitions are antichains and no last-intraday figure is final; canonical `contentHash` recomputation and independence from mutable metadata; the problem+json shape.
+- **Implementation tests (2B).** Zod schemas generated from section 3.1 parse every example; the OpenAPI snapshot is reviewed on change; the full response of every endpoint is round-tripped.
+- **Auth and boundary (Z-series).** No credential gives 401; wrong identity 403; browser `Origin` 403; only `/v1/health/live` is open.
+- **Pagination and ordering.** Stable across repeated calls; ties by `ipo_id`; nulls last in both directions; depth cap; cursors expire after 10 minutes.
+- **Snapshots.** Pinned reproduction after revoking one source returns that cell withheld and **no substituted value**; `contentHash` stable under mutable metadata changes.
+- **Rights.** A source without a usable grant for the channel never appears in any response, including revisions, comparison cells, stats lineage and ETags; `deliverUntil` is absolute and never extended by a 304.

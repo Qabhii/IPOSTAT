@@ -1,0 +1,133 @@
+{
+  "data": {
+    "ipos": [
+      {
+        "id": "0f927113-0f6a-58a3-ac31-be40c05d74fb",
+        "name": "Example Industries Ltd (illustrative)"
+      },
+      {
+        "id": "1ef1df67-f1d4-598f-b61b-128c57b4f386",
+        "name": "Sample Components Ltd (illustrative)"
+      }
+    ],
+    "rows": [
+      {
+        "asOfRule": "offer_time",
+        "cells": [
+          {
+            "basis": "consolidated",
+            "field": {
+              "authority": null,
+              "certainty": null,
+              "class": null,
+              "finality": null,
+              "lastVerifiedAt": null,
+              "note": null,
+              "publishedAt": null,
+              "reason": null,
+              "sourceIds": [],
+              "stale": null,
+              "state": "withheld_by_licence",
+              "valid": null,
+              "value": null
+            },
+            "inputs": [
+              {
+                "factIdentityId": "fi_0001",
+                "revisionNo": 2
+              }
+            ],
+            "ipoId": "0f927113-0f6a-58a3-ac31-be40c05d74fb",
+            "outcome": "withheld_by_licence",
+            "period": "FY2026"
+          },
+          {
+            "basis": "standalone",
+            "field": {
+              "authority": "issuer_filing",
+              "certainty": null,
+              "class": "official_disclosure",
+              "finality": null,
+              "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+              "note": "EPS = 0 (a real reported zero)",
+              "publishedAt": "2027-01-05T18:00:00+05:30",
+              "reason": null,
+              "sourceIds": [
+                "src_synthetic_a"
+              ],
+              "stale": false,
+              "state": "available",
+              "valid": {
+                "from": "2027-01-05",
+                "precision": "date",
+                "to": null
+              },
+              "value": {
+                "display": "₹0.00",
+                "paise": 0
+              }
+            },
+            "inputs": [
+              {
+                "factIdentityId": "fi_0002",
+                "revisionNo": 1
+              }
+            ],
+            "ipoId": "1ef1df67-f1d4-598f-b61b-128c57b4f386",
+            "outcome": "not_meaningful",
+            "period": "FY2025",
+            "reason": "eps_not_positive"
+          }
+        ],
+        "comparabilityReasons": [
+          "different_fiscal_year",
+          "different_accounting_basis"
+        ],
+        "comparable": false,
+        "fieldId": "pe_upper_band",
+        "group": "valuation",
+        "label": "P/E at upper price band",
+        "scale": 2,
+        "unit": "times"
+      }
+    ],
+    "snapshotId": "snap_a2f1fc3a1c1eeb4c",
+    "withheldCells": [
+      {
+        "fieldId": "pe_upper_band",
+        "ipoId": "0f927113-0f6a-58a3-ac31-be40c05d74fb"
+      }
+    ]
+  },
+  "meta": {
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "no_recommendation",
+      "synthetic_data"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "mode": "pinned",
+    "rightsEpoch": 19,
+    "selectionPolicy": "sel-1",
+    "snapshot": {
+      "contentHash": "sha256:4ce334eb0d53ba0a92b5f89457d7c8f902271c834c3f76cf305400f1143c3c63",
+      "dataCutoff": 48211,
+      "hashScope": "readable_cells_only",
+      "headlineExchangePolicy": "headline-1",
+      "knowledgeBasis": null,
+      "knownAt": null,
+      "metricRegistry": "mr-1",
+      "selectionPolicy": "sel-1",
+      "validAt": "2026-11-12T09:00:00+05:30"
+    },
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

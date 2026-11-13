@@ -1,6 +1,8 @@
-# Stage 2 — implementation plan (PROPOSED, revision 2)
+# Stage 2 — implementation plan (PROPOSED, revision 3)
 
 **Status:** PROPOSED, revised after Codex's REQUEST CHANGES review (F13 and the gate effects of F01 to F12; see `CODEX_REMEDIATION_REPORT.md`). Nothing here is assigned or authorized. Revision 2 separates **five approvals** that revision 1 blurred (section 1.1), adds **SD-07 and the new decisions SD-11 to SD-16** to the 2A entry gate, and moves the first licensed staging import to its own gate **G3**, distinct from historical backfill **G4**.
+
+**Revision 3 additions (targeted remediation of the review of `6a272cc`):** Phase 2B now needs its **own explicit owner authorization** (gate **GB-entry**), not merely acceptance of 2A (F13); section 1.2 lists **exactly what G3 and G4 each require** and separates outstanding commercial requirements from blockers to synthetic engineering (F01); acceptance tests are mapped to their first implementable phase (`ACCEPTANCE_CRITERIA.md`, Phase map).
 
 **Original status:** PROPOSED. Nothing here is assigned or authorized.
 - Each phase starts only after its gate is approved by the owner and recorded in `docs/DECISIONS.md`.
@@ -16,7 +18,8 @@ flowchart LR
   G0 --> GA0{GA-entry: synthetic<br/>implementation authorization}
   GA0 --> A[2A Foundations<br/>synthetic only]
   A --> GA{GA accept}
-  GA --> B[2B Read service + new routes<br/>synthetic only]
+  GA --> GBE{GB-entry: explicit owner<br/>authorization of 2B}
+  GBE --> B[2B Read service + new routes<br/>synthetic only]
   B --> GB{GB accept}
   L --> G3{G3: bounded licensed<br/>STAGING import}
   GB --> G3
@@ -36,11 +39,45 @@ The licensing track (2.L) runs in parallel with 2A and 2B. **2A and 2B need no p
 | --- | --- | --- | --- |
 | **G0: Synthetic architecture approval** | The *design* in `docs/stage-2/` as the baseline for synthetic engineering | Any code, package, runtime | Codex re-review passes; SD-01, SD-02, SD-03, SD-08 in principle; owner reads the F01 to F13 remediation |
 | **GA-entry: Synthetic implementation authorization** | Phase 2A work on synthetic data, locally | Provider contact, real data, staging, deployment | **SD-07 (schema and contract approval, which revision 1 omitted)**, SD-04 (dependencies and versions), SD-05 (local PostgreSQL runtime, including the `btree_gist` extension), SD-06 (installation scope), **SD-11** (rights model), **SD-12** (service boundary), **SD-13** (metric registry and selection policy baseline), **SD-14** (lifecycle rules), SD-15 (this gate structure), the 2A task plan with exact package list |
+| **GB-entry: Phase 2B authorization** | Phase 2B work on synthetic data: the internal service, its routes and the new web routes | Provider contact, real data, staging, deployment | **GA accepted by the owner** (necessary, **not sufficient**); an explicit owner decision recorded in `DECISIONS.md` (**SD-17**) approving the 2B task plan, the added dependencies (e.g. the HTTP framework) and the `apps/web` changes; SD-12 (service boundary) confirmed against the GA outcome |
 | **G3: Bounded licensed staging import** | A **bounded** trial import (current and upcoming issues, a named maximum, named fields) into a **non-production** environment | Historical backfill, public display, production | Executed licence **and a completed field-rights matrix for every field the import writes** (`DATA_SOURCE_EVALUATION.md` section 9); D05 register entry approved; staging environment and spend approved; key placed in the secret store by the owner; **GA and GB accepted, including all R-series (rights enforcement) tests passing**; SD-16 revocation deadlines approved |
 | **G4: Historical backfill authorization** | Resumable, quota-bounded backfill within licensed history | Public launch | G3 import accepted (C-series); rights confirmed for **historical coverage, retention, derivation and post-termination use**; D06 methodology approved for each published statistic; D10 retention approved; coverage manifests and reconciliation plan approved |
 | **G5: Public production launch approval** | Public display of licensed data | — | D09/D10, legal review of disclaimers and regulatory position, deployment approval for the specific deployment, a rights-revocation drill passed in staging, F01 licences covering public display executed |
 
 Revision 1 started real staging imports in 2C *before* the real-data import approval (G4), which contradicted its own gate. Revision 2 fixes this: a bounded staging import is authorised by **G3 only**; **G4 governs backfill only**.
+
+### 1.2 What G3 and G4 each require, and what blocks what (F01)
+
+No vendor licence is granted. Every provider is "NOT GRANTED" until an executed agreement or written confirmation exists (`DATA_SOURCE_EVALUATION.md` section 9). The default-deny rule (`DATA_MODEL.md` 7.3) means a missing licence blocks **access**, never grants it.
+
+**Outstanding commercial and legal requirements (they block real data, not synthetic engineering):**
+
+| Requirement | Blocks | Does **not** block |
+| --- | --- | --- |
+| An executed licence or written confirmation for each source | G3 | 2A, 2B |
+| The completed field-by-field rights matrix with clause references | G3 | 2A, 2B |
+| Upstream-authority confirmation (U11) | G3 | 2A, 2B |
+| Vendor choice, price, spend approval | G3 | 2A, 2B |
+| SEBI permission for offer-document metadata or extracts (U7) | any use of SEBI-derived facts | 2A, 2B |
+| Counsel review of disclaimers and regulatory position | G5 | 2A to 2D |
+
+**What does block synthetic engineering (2A):** Codex's re-review passing; GA-entry approvals SD-04 to SD-07 and SD-11 to SD-14; the exact package list (SD-06); the local runtime including `btree_gist` (SD-05).
+
+**G3: bounded licensed staging import requires ALL of:**
+1. GA accepted **and** GB accepted (the rights, revocation, cache and boundary tests have passed on synthetic data).
+2. An executed licence or written confirmation for the source, recorded in the D05 register.
+3. The rights matrix completed **for every field the import writes**, as `rights_grant` rows with `executed_contract` or `written_confirmation` evidence and clause references; no field written without a grant.
+4. Upstream authority recorded (U11); backup and termination terms recorded (U12, U14).
+5. The staging environment and spend approved; the key placed in the staging secret store by the owner; no key value seen by Claude or Codex.
+6. The import bounded in writing: sources, fields, the maximum number of issues and requests, the date range, and the end date.
+7. SD-16 (revocation deadlines and retention) approved, and the C-06 revocation drill planned.
+
+**G4: historical backfill requires ALL of:**
+1. G3 import accepted (C-series passed).
+2. Rights confirmed for **historical coverage**, retention, derivation and **continued use after termination**.
+3. D06 methodology approved for every statistic to be published; D10 retention approved.
+4. The coverage-manifest and reconciliation plan approved; quota and cost approved.
+5. A backfill scope in writing (board, years, families, request budget).
 
 ## 2. Phases
 
@@ -64,14 +101,14 @@ The gate requires the approvals listed in section 1.1, **including SD-07 (schema
 
 1. Workspace packages: `research-contracts`, `research-domain`, `ingestion`, `apps/api`, `apps/worker`, `database/`; boundary-lint rules extended (D13).
 2. Local PostgreSQL via Docker Compose. Migrations for the revision-2 `DATA_MODEL.md` schema: atomic fact observations, fact identities with head pointers, immutability and role grants, rights tables, the commit-ordered `ingest_clock`, lease/fencing tables, and the exclusion constraints, with constraint tests.
-3. Domain: the time model and revision ordering, selection policy, event-folding lifecycle status (`status-v2`), versioned category schemes, the metric registry with exact money arithmetic, comparability rules, and the rights engine (default-deny), all with table-driven tests.
-4. Ingestion framework: adapter interface, **fake adapter** serving invented fixtures (including partial and truncated pages), normalizer, validator, quarantine, the `record_observations` write function and TX-INGEST, retry, backoff, circuit breaker, rate limiter, SSRF-safe HTTP client tested against fakes.
+3. Domain: the time model and revision ordering, selection policy, event-folding lifecycle status (`status-v3`), versioned category schemes, the metric registry with exact money arithmetic, comparability rules, and the rights engine (default-deny), all with table-driven tests.
+4. Ingestion framework: adapter interface, **fake adapter** serving invented fixtures (including partial and truncated pages), normalizer, validator, quarantine, the single `commit_batch` function (lease checks at the write boundary, group locks, transaction-specific authorisation), retry, backoff, circuit breaker, rate limiter, SSRF-safe HTTP client tested against fakes.
 5. Job runner (pg-boss or graphile-worker, subject to the fencing and no-payload-in-queue requirements in `ARCHITECTURE.md` section 7) with leases, fencing tokens, the outbox (D16), `rights_epoch` propagation and the purge/restore ledger procedure.
 6. Shared strict date validation (moved from `apps/web/src/lib/isoDate.ts`; resolves MT-01 **only if** the owner authorizes the contracts change).
 
 Exit: acceptance criteria A-01 to A-09, **T-, K-, R-, L-, S-, M- series** and X-01 to X-07 (`ACCEPTANCE_CRITERIA.md`).
 
-### 2B Read API and new routes on synthetic data (gate GB-entry: GA accepted)
+### 2B Read API and new routes on synthetic data (gate **GB-entry**: explicit authorization, SD-17; GA accepted is not enough)
 
 1. `apps/api` as an **internal service**: service authentication, trusted-proxy handling, endpoints, Zod schemas and the generated OpenAPI document; problem+json errors; cache headers; rights-aware delivery with `rights_epoch`; the browser-facing limits on `apps/web` route handlers.
 2. `apps/web` data-access interface: switches between the existing synthetic in-process data (for Stage 1 tests) and the API.
@@ -168,9 +205,10 @@ No cloud resources are created in Stage 2 planning. Every environment and spend 
 | **SD-11** | **Rights model**: field × channel × representation, default-deny, enforcement at write, selection, derivation, delivery and cache, lineage, fail-closed | Approve | GA-entry |
 | **SD-12** | **Service boundary**: internal research service, service identities, no third-party API, no export, operator CLI only | Approve | GA-entry |
 | **SD-13** | **Metric registry and selection policy** baseline (`mr-1`, `sel-1`): formulas, rounding, comparability, cohorts, headline-exchange policy, subscription tolerance, minimum `n` | Approve baseline; per-statistic approval at G4 | GA-entry (baseline) |
-| **SD-14** | **Lifecycle rules** (`status-v2`): event folding, closing-instant rule, listing-evidence rule, overdue grace period | Approve | GA-entry |
+| **SD-14** | **Lifecycle rules** (`status-v3`): event folding, reopening and resumption, operator resolution, authority and simultaneous-event precedence, closing-instant rule, listing-evidence rule, overdue grace period | Approve | GA-entry |
 | **SD-15** | **Gate structure** in section 1.1 (five approvals) | Approve | G0 |
-| **SD-16** | **Revocation deadlines and retention** (database immediate, replicas ≤ 15 s, edge ≤ 5 min, backups ≤ 35 days, per-contract withhold-versus-purge) (D10 subset) | Approve proposals; contract-specific terms at G3 | G3 |
+| **SD-16** | **Revocation deadlines and retention** (database immediate, replicas ≤ 15 s, last cached copy ≤ 15 s + `T_MAX`, `T_MAX` proposed 300 s, backups ≤ 35 days, per-contract withhold-versus-purge) (D10 subset) | Approve proposals; contract-specific terms at G3 | G3 |
+| **SD-17** | **Phase 2B authorization**: the 2B task plan, added dependencies and `apps/web` changes (GB-entry) | Decide after GA acceptance | GB-entry |
 | SC-n | Scope change for any field that cannot be licensed (`DATA_SOURCE_EVALUATION.md` 9.3) | Decide when evidence exists | G3 / G4 |
 
 ## 7. Next approval gate (G0)

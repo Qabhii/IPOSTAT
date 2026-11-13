@@ -1,4 +1,4 @@
-# Stage 2 — data source evaluation (PROPOSED, revision 2)
+# Stage 2 — data source evaluation (PROPOSED, revision 3)
 
 > **Revision 2 (after Codex's REQUEST CHANGES review of `b2d1777`; see `CODEX_REMEDIATION_REPORT.md`).**
 > - **F01 (BLOCKER):** no executed licence establishes rights for the complete IPO STAT product. Section 9 adds the required **field-by-field rights matrix**, in which every entry is currently *not granted*, and a scope-change record template.
@@ -6,6 +6,7 @@
 > - Unverified assumptions U1 to U10 were reconciled and extended (U11 to U14) in section 7.2, with a three-way split: **provider claim**, **legally confirmed**, **runtime tested**. Today nothing is in the last two columns.
 > - **Corrected bottom line:** the earlier summary said no vendor documents category-wise subscription. Codex reports that IPO Guru publishes a category/subcategory subscription schema; Claude's reading found the endpoint but no schema (section 10). That is an unresolved discrepancy, not a settled gap.
 > - **An API key does not grant redistribution rights, and a missing licence is never authorisation to access, store or display live data.**
+> - **Revision 3 (review of `6a272cc`):** default-deny is preserved; **no vendor licence is granted or implied anywhere in this document**; section 9.4 separates outstanding commercial requirements from blockers to synthetic engineering and points to the exact G3 and G4 requirements in `IMPLEMENTATION_PLAN.md` section 1.2.
 
 | | |
 | --- | --- |
@@ -380,7 +381,21 @@ Owner approval reference: (none yet)
 
 The default, until the owner decides, is (b): the product states what it does not have.
 
-### 9.4 What the matrix gates
+### 9.4 Outstanding requirements versus blockers to synthetic engineering
+
+| Item | Status | Blocks |
+| --- | --- | --- |
+| Executed licence or written confirmation, per source | **None exists** | G3 (real data); **not** 2A or 2B |
+| Completed rights matrix with clause references | **Empty** (every grant NOT GRANTED) | G3; **not** 2A or 2B |
+| Upstream authority, backup and termination terms | Unknown for every provider | G3 |
+| Historical-coverage and post-termination rights | Unknown (ipoalerts contradicts) | G4 |
+| Price and spend approval | Unknown for the empanelled vendors | G3 |
+| SEBI permission; counsel review | Not requested / not done | extracts; G5 |
+| Codex re-review of the design; owner approvals SD-04 to SD-07, SD-11 to SD-14 | Pending | **2A** |
+
+Exactly what G3 and G4 each require is listed in `IMPLEMENTATION_PLAN.md` section 1.2.
+
+### 9.5 What the matrix gates
 
 - **G3 (bounded licensed staging import)** requires the matrix completed and evidenced for **every field the staging import will write** (`IMPLEMENTATION_PLAN.md` section 1).
 - **G4 (historical backfill)** additionally requires rights for historical coverage, retention, derivation and post-termination use.

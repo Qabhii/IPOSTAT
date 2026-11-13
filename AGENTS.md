@@ -2,7 +2,8 @@
 
 Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope only)  
 Baseline date: 2026-11-11 (Asia/Kolkata)  
-Product and architecture approval: **PARTIALLY APPROVED** — Approval A01 (`docs/DECISIONS.md`) covers D12–D21 and the Stage 1 frontend-UI-shell scope; all other product/architecture decisions remain PROPOSED and unapproved
+Product and architecture approval: **PARTIALLY APPROVED** — Approval A01 (`docs/DECISIONS.md`) covers D12–D21 and the Stage 1 frontend-UI-shell scope; all other product/architecture decisions remain PROPOSED and unapproved  
+Status notes (2026-11-13, not approvals): the premium UI redesign (A05) has **Codex engineering approval at `83c66d1`** as reported by the owner, and **owner visual acceptance is still pending**. The Stage 2 planning documents under `docs/stage-2/` are **PROPOSED only**: Codex returned REQUEST CHANGES on them twice (`b2d1777`, `6a272cc`), a third revision awaits re-review, and **no Stage 2 implementation, provider connection, runtime or real data is authorized**
 
 ## Authority and scope
 

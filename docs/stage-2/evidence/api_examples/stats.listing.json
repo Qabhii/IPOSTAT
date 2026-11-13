@@ -1,0 +1,89 @@
+{
+  "data": {
+    "board": "mainboard",
+    "coverage": {
+      "excluded": {
+        "not_applicable": 0,
+        "not_meaningful": 1,
+        "unavailable": 1,
+        "withheld_by_licence": 0
+      },
+      "nCohort": 5,
+      "nIncluded": 3
+    },
+    "exchangePolicy": "headline-1",
+    "fromYear": 2026,
+    "median": {
+      "authority": "exchange",
+      "certainty": null,
+      "class": "confirmed_result",
+      "finality": "final",
+      "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+      "note": null,
+      "publishedAt": "2027-01-05T18:00:00+05:30",
+      "reason": null,
+      "sourceIds": [
+        "src_synthetic_a"
+      ],
+      "stale": false,
+      "state": "available",
+      "valid": {
+        "from": "2026-01-01",
+        "precision": "date",
+        "to": null
+      },
+      "value": {
+        "scale": 2,
+        "unit": "percent",
+        "value": "11.25"
+      }
+    },
+    "metric": "gain_open",
+    "shareAboveIssuePrice": {
+      "authority": "exchange",
+      "certainty": null,
+      "class": "confirmed_result",
+      "finality": "final",
+      "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+      "note": null,
+      "publishedAt": "2027-01-05T18:00:00+05:30",
+      "reason": null,
+      "sourceIds": [
+        "src_synthetic_a"
+      ],
+      "stale": false,
+      "state": "available",
+      "valid": {
+        "from": "2026-01-01",
+        "precision": "date",
+        "to": null
+      },
+      "value": {
+        "scale": 2,
+        "unit": "percent",
+        "value": "66.67"
+      }
+    },
+    "smallSample": true,
+    "toYear": 2026
+  },
+  "meta": {
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "synthetic_data",
+      "past_performance"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

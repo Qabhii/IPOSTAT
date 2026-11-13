@@ -1,0 +1,119 @@
+{
+  "data": [
+    {
+      "changeKind": "update",
+      "current": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-20",
+          "precision": "date",
+          "to": null
+        },
+        "value": {
+          "display": "₹222.00",
+          "paise": 22200
+        }
+      },
+      "fieldId": "price_band.high",
+      "ingestedAt": "2026-12-20T09:05:00+05:30",
+      "previous": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": {
+          "display": "₹210.00",
+          "paise": 21000
+        }
+      },
+      "publishedAt": "2026-12-20T09:00:00+05:30",
+      "revisionNo": 3,
+      "validFrom": "2026-12-20"
+    },
+    {
+      "changeKind": "correction",
+      "current": {
+        "authority": null,
+        "certainty": null,
+        "class": null,
+        "finality": null,
+        "lastVerifiedAt": null,
+        "note": null,
+        "publishedAt": null,
+        "reason": null,
+        "sourceIds": [],
+        "stale": null,
+        "state": "withheld_by_licence",
+        "valid": null,
+        "value": null
+      },
+      "fieldId": "event.close",
+      "ingestedAt": "2026-12-18T10:00:00+05:30",
+      "previous": {
+        "authority": null,
+        "certainty": null,
+        "class": null,
+        "finality": null,
+        "lastVerifiedAt": null,
+        "note": null,
+        "publishedAt": null,
+        "reason": null,
+        "sourceIds": [],
+        "stale": null,
+        "state": "withheld_by_licence",
+        "valid": null,
+        "value": null
+      },
+      "publishedAt": null,
+      "revisionNo": 2,
+      "validFrom": null
+    }
+  ],
+  "meta": {
+    "cursorExpiresAt": "2026-11-12T09:10:00+05:30",
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "synthetic_data",
+      "past_performance"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "nextCursor": "c_v1_0000a3f0",
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

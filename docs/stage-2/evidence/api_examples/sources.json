@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "attribution": null,
+      "coverage": [
+        {
+          "board": "mainboard",
+          "completedAt": "2026-11-12T08:00:00+05:30",
+          "completeness": "complete",
+          "expectedCount": 5,
+          "family": "subscription",
+          "receivedCount": 5,
+          "year": 2026
+        },
+        {
+          "board": "sme",
+          "completedAt": null,
+          "completeness": "unknown",
+          "expectedCount": null,
+          "family": "subscription",
+          "receivedCount": 2,
+          "year": 2026
+        }
+      ],
+      "kind": "synthetic",
+      "name": "Synthetic fixture source (invented)",
+      "sourceId": "src_synthetic_a"
+    }
+  ],
+  "meta": {
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "synthetic_data",
+      "past_performance"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

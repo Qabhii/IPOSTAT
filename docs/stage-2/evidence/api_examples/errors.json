@@ -1,0 +1,36 @@
+[
+  {
+    "detail": "page × pageSize must not exceed 1000.",
+    "errors": [
+      {
+        "code": "depth_cap",
+        "param": "page"
+      }
+    ],
+    "instance": "req_8f3a",
+    "status": 400,
+    "title": "Page out of range",
+    "type": "https://ipostat.invalid/problems/page-out-of-range"
+  },
+  {
+    "detail": "Restart the listing without a cursor.",
+    "instance": "req_8f3b",
+    "status": 410,
+    "title": "Cursor expired",
+    "type": "https://ipostat.invalid/problems/cursor-expired"
+  },
+  {
+    "detail": "Data cannot be served right now.",
+    "instance": "req_8f3c",
+    "status": 503,
+    "title": "Rights state unavailable",
+    "type": "https://ipostat.invalid/problems/rights-unavailable"
+  },
+  {
+    "detail": "The pinned snapshot has expired.",
+    "instance": "req_8f3d",
+    "status": 410,
+    "title": "Snapshot unavailable",
+    "type": "https://ipostat.invalid/problems/snapshot-unavailable"
+  }
+]

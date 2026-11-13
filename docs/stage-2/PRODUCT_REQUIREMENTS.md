@@ -1,11 +1,11 @@
-# Stage 2 — product requirements (PROPOSED, revision 2)
+# Stage 2 — product requirements (PROPOSED, revision 3)
 
 | | |
 | --- | --- |
 | Status | **PROPOSED — planning only.** Nothing here is approved for implementation. |
 | Authority | Owner instruction "IPO STAT — STAGE 2: Real IPO data, historical intelligence and comparison platform" (2026-11-12): architecture, provider research and planning only. |
 | Baseline | Code at `83c66d1`: **Codex approved the redesign remediation** (as reported by the owner; the Codex report is not stored in this repository). **Owner visual acceptance is still pending** (SD-02). Stage 1 engineering approval is not the same as formal owner visual acceptance. |
-| Review state | Revision 1 (`b2d1777`) was independently reviewed by Codex: **REQUEST CHANGES** (1 BLOCKER, 12 MAJOR). This is revision 2, the remediation (`CODEX_REMEDIATION_REPORT.md`). It awaits Codex re-review. It is not an approval. |
+| Review state | Revision 1 (`b2d1777`) was independently reviewed by Codex: **REQUEST CHANGES** (1 BLOCKER, 12 MAJOR). Revision 2 (`6a272cc`) was reviewed again: **REQUEST CHANGES** (F01 and F03 to F13 partially fixed, F02 and F04 fixed at design level, plus N01 and N02). This is revision 3, the targeted remediation (`CODEX_REMEDIATION_REPORT.md` Part B). It awaits Codex re-review. It is not an approval. |
 | Not authorized | Buying API plans, creating paid resources, importing real datasets, changing existing contracts, connecting a live provider, application code, deployment. |
 | Companion docs | `CODEX_REMEDIATION_REPORT.md`, `DATA_SOURCE_EVALUATION.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API_CONTRACTS.md`, `SECURITY_AND_LICENSING.md`, `IMPLEMENTATION_PLAN.md`, `ACCEPTANCE_CRITERIA.md` |
 
@@ -41,7 +41,7 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 | ID | Requirement | Pri |
 | --- | --- | --- |
 | S2-PR-01 | A **historical explorer** of Mainboard and SME IPOs, filterable by board, exchange (NSE / BSE / NSE Emerge / BSE SME), listing year, status, sector and issue-size range, with search by name or symbol. The coverage depth (start year) is set by the licensed source (see `DATA_SOURCE_EVALUATION.md`) and is shown on the page; the explorer never implies completeness it doesn't have. | M |
-| S2-PR-02 | **Lifecycle tracking** with **mutually exclusive** statuses `announced`, `upcoming`, `open`, `closed` (with an allotment/listing-progress stage), `postponed`, `withdrawn`, `listed` and `unknown` (uncertain or contradictory data). Status is **derived by folding dated events** under a versioned rule (`status-v2`, `DATA_MODEL.md` section 9). `listed` requires **evidence that trading commenced**, never just a scheduled date. When only a close *date* is known, the status stays `open` through that date and is flagged "transition time not confirmed". | M |
+| S2-PR-02 | **Lifecycle tracking** with **mutually exclusive** statuses `announced`, `upcoming`, `open`, `suspended`, `closed` (with an allotment/listing-progress stage), `postponed`, `withdrawn`, `listed` and `unknown` (uncertain or contradictory data). Status is **derived by folding dated events** under a versioned rule (`status-v3`, `DATA_MODEL.md` section 9), which defines reopening, resumption, operator resolution, event authority and simultaneous-event precedence. `listed` requires **evidence that trading commenced**, never just a scheduled date. When only a close *date* is known, the status stays `open` through that date and is flagged "transition time not confirmed". | M |
 | S2-PR-03 | Dedicated **upcoming** and **history** views (`/ipos/upcoming`, `/ipos/history`); `/ipos` remains the combined explorer. | M |
 | S2-PR-04 | Tentative or estimated dates (e.g. listing date before allotment) are shown and labelled as **tentative**, separately from confirmed dates. | M |
 
@@ -93,9 +93,9 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 | S2-PR-26 | The existing synthetic regression tests keep passing. Synthetic fixtures remain available for tests and are **never** mixed into real-data views. | M |
 | S2-PR-27 | Provider API keys live only on the server (`SECURITY_AND_LICENSING.md`). | M |
 | S2-PR-28 | Performance targets are set per route class before any benchmark (D09/D19). No 10,000 RPS claim. PostgreSQL capacity (including the serialised commit clock) requires benchmarking. | S |
-| S2-PR-29 | **Channel and access boundaries:** the research service is internal; browsers reach only `apps/web`; **no third-party API, bulk export, CSV or data feed**; page-depth and response caps limit scraping (`API_CONTRACTS.md` section 1). | M |
-| S2-PR-30 | **Rights fail closed:** a value is shown only if a usable grant covers its field, channel and representation; revocation takes effect within owner-approved deadlines (proposed: replicas ≤ 15 s, edge ≤ 5 min); withheld values leave no hint of what they were. | M |
-| S2-PR-31 | **Reproducible history:** any historical comparison or statistic can be reproduced from a snapshot descriptor (data cutoff, selection policy, metric registry, as-of rules) unless rights or purge obligations have since removed the data, in which case the result is withheld or reported unavailable, never silently different. | M |
+| S2-PR-29 | **Channel and access boundaries:** the research service is internal; browsers reach only `apps/web`; **no third-party API, bulk export, CSV or data feed**; rate limits, caps and enumeration alerts **slow and expose** scraping; they do not prevent it, and residual risk is a licensing question (`API_CONTRACTS.md` section 1). | M |
+| S2-PR-30 | **Rights fail closed:** a value is shown only if a usable grant covers its field, channel and representation; revocation takes effect within owner-approved deadlines (proposed: replicas ≤ 15 s, last cached copy anywhere ≤ 15 s + `T_MAX` = 315 s), enforced by an absolute `deliverUntil` that no cache layer may extend; withheld values leave no hint of what they were. | M |
+| S2-PR-31 | **Reproducible history:** a **pinned** comparison can be reproduced from its stored manifest of observation identities: still-readable cells have identical canonical content, cells whose inputs are no longer readable are withheld, and **no other source is ever substituted**. A *dynamic* comparison makes no such promise. | M |
 | S2-PR-32 | **Comparisons and aggregates follow a metric registry** with defined periods, accounting basis, price basis, rounding, undefined-value outcomes, cohorts and coverage denominators (`DATA_MODEL.md` section 12). | M |
 
 ## 5. Value classification (product language)

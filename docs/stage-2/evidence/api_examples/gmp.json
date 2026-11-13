@@ -1,0 +1,80 @@
+{
+  "data": {
+    "series": [
+      {
+        "effectiveAt": "2027-01-11T18:00:00+05:30",
+        "gmp": {
+          "authority": "aggregator",
+          "certainty": null,
+          "class": "unofficial_indicator",
+          "finality": null,
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-11T18:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-11T18:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": {
+            "display": "₹15.00",
+            "paise": 1500
+          }
+        }
+      },
+      {
+        "effectiveAt": "2027-01-10T18:00:00+05:30",
+        "gmp": {
+          "authority": "aggregator",
+          "certainty": null,
+          "class": "unofficial_indicator",
+          "finality": null,
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-10T18:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-10T18:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": {
+            "display": "-₹2.00",
+            "paise": -200
+          }
+        }
+      }
+    ]
+  },
+  "meta": {
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "gmp_unofficial",
+      "synthetic_data"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "nextCursor": null,
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

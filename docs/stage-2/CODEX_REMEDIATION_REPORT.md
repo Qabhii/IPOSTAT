@@ -2,17 +2,198 @@
 
 | | |
 | --- | --- |
-| Task | Stage 2 architecture remediation and project status reconciliation (documentation only) |
-| Reviewed commit | `b2d1777` (revision 1 of the Stage 2 planning documents) |
-| Review baseline | `d9139df` |
-| Codex verdict on revision 1 | **REQUEST CHANGES**: 1 BLOCKER (F01), 12 MAJOR (F02 to F13), plus source-research corrections |
-| This revision | Revision 2 of the eight documents in `docs/stage-2/`, plus this report |
+| Task | Stage 2 architecture remediation (documentation only) |
+| Part A | First remediation: revision 2 (`6a272cc`) of the review of `b2d1777` |
+| **Part B** | **Targeted remediation: revision 3**, of the review of `6a272cc` (verdict REQUEST CHANGES: F02 and F04 fixed at design level; F01, F03, F05 to F13 partially fixed; N01 new MAJOR; N02 new MINOR) |
 | Date | 2026-11-13 (Asia/Kolkata) |
 | Status | **Awaiting independent Codex re-review.** Nothing here is approved, and nothing is owner-accepted. |
+
+**Reading order.** Part B is the current mapping. Part A is kept for traceability; where Part B changes a mechanism (ordering, rounding, rights enforcement, scheme selection, the gate list), **Part B wins**.
 
 **Provenance of the findings.** The review text was supplied by the owner in chat on 2026-11-13. It is **not stored in this repository**, and it is **not a new audit and not an executed test run**. This report restates each finding in my words from that text. If the owner wants the verbatim review kept as a source record, it can be added at `docs/reviews/stage-2/` without changing anything here.
 
 **What this report is not.** It does not record owner acceptance, does not mark anything independently reviewed, and does not authorise Stage 2A. No application code, package, database, provider call, key, purchase or deployment was touched.
+
+# PART B: targeted remediation of the review of `6a272cc` (revision 3)
+
+**Provenance.** The owner's prompt carried the verdict summary and, for each finding, the **required corrections and the test cases to reproduce**. It said the full Revision 2 Codex report would accompany it, but **that report was not in the paste**. I worked from the per-finding directives, and I did not reconstruct anything beyond them. If the full report raises a point these directives do not, the re-review will catch it, and I would treat it as new input. Nothing was "fixed" by adding volume: the changes are mechanisms and invariants, each reproduced by a small model (section B.3).
+
+**Preserved:** F02 (internal service boundary) and F04 (atomic observations with per-field states) are unchanged except where a later finding needed a hook (for example, omission semantics in `DATA_MODEL.md` 4.4).
+
+## B.1 Governance reconciliation (N02)
+
+| File | Change (status text only; no approval record added; historical approvals untouched) |
+| --- | --- |
+| `AGENTS.md` | One status note: redesign has Codex engineering approval at `83c66d1` (owner-reported) and owner visual acceptance is pending; Stage 2 documents are PROPOSED, reviewed twice with REQUEST CHANGES, no implementation authorised |
+| `docs/DECISIONS.md` | Header "Delivery approvals" line corrected (it still said "awaiting Codex re-review"); Stage 2 line added stating no Approval record exists and SD-01 to SD-17 are PENDING. **No approval entry (A06 etc.) added.** |
+| `docs/TASKS.md` | Stage 2 planning paragraph updated for the second REQUEST CHANGES and revision 3 |
+| `docs/SESSION_HANDOFF.md` | Further-update note updated |
+
+**Distinction kept explicit:** *Codex engineering approval* of the redesign (reported by the owner, report not in the repo) is not *owner visual acceptance*, which is pending and unrecorded.
+
+## B.2 Mapping: F01 to F13, N01, N02
+
+Each entry: the actual specification change; the counterexample addressed; the invariant; the acceptance test; remaining uncertainty; and the first phase it blocks.
+
+### F01: licensing (default-deny preserved)
+
+- **Correction.** `DATA_SOURCE_EVALUATION.md` 9.4 separates outstanding commercial requirements from blockers to synthetic engineering; `IMPLEMENTATION_PLAN.md` 1.2 lists **exactly** what G3 (7 conditions) and G4 (5 conditions) require. No provider is marked granted anywhere.
+- **Counterexample.** A reader infers from "Phase 2A can start" that a vendor is approved, or from a missing licence that live access is allowed.
+- **Invariant.** No usable grant means no write, selection or delivery; a missing licence blocks access and never authorises it; G3 needs the rights matrix completed for every field written.
+- **Tests.** R-01, R-02, C-01.
+- **Uncertainty.** All commercial terms; IPO Guru schema and ipoalerts derivation disagreement remain flagged.
+- **Blocks.** **G3** (real data). Not 2A or 2B.
+
+### F03: one read predicate, absolute expiry, revocation, restore
+
+- **Correction.** `DATA_MODEL.md` 7.3 defines **one predicate** `readable(o, channel, now)` over source approval, licence validity, grant (field/channel/representation), `delay_seconds` embargo, retention expiry and revocation, with default-deny and an SQL/in-memory equivalence test. 7.4: absolute `deliverUntil` across service, web ISR, CDN, browser; no stale-while-revalidate or stale-if-error for governed content; **304 only after the service re-evaluates rights**; caches may only shorten. 7.4a: race-safe `set_rights` (revocation takes `rights_epoch` `FOR UPDATE`, every batch holds it `FOR SHARE`). 7.6: durable append-only `rights_revocation`, an **external ledger**, backup **restore watermarks**, an epoch that never decreases, and **fail-closed startup**.
+- **Counterexample.** Edge entry fetched 1 s before revocation (`s-maxage` 300, SWR 60); web ISR refills at 290 s with its own 300 s TTL; stale-if-error 600 s. Model: served until **590 s** (**1,190 s** with stale-if-error) against a 300 s target. New rule: ≤ **300 s**.
+- **Invariants.** The permitted lifetime is an absolute instant no layer extends; no batch commits an observation of a source after that source's revocation commits; the epoch is monotone across restores; unreadable rights state means no governed data.
+- **Tests.** R-04, R-15, R-16, R-17, R-18, K-17.
+- **Uncertainty.** `T_MAX`, 15 s and the 315 s bound are proposals (D10); the external-ledger storage and the degraded-startup override are deployment decisions; whether contracts require purge or only withholding.
+- **Blocks.** 2A (predicate, revocation, restore at the database), 2B (cache layers), 2C (staging drill).
+
+### F05: transitive total order and valid-time selection
+
+- **Correction.** `DATA_MODEL.md` 3 separates five concepts (identity, assertion validity, date-valued content, publication/revision chronology, transaction visibility). 5.2: one `ordering_mode` per `(source, family)`, key = `(mode_value, revision_no)` (**strict total order**); missing markers are **quarantined**, never compared; a mode change is a new `ordering_generation`. Segments (`fact_segment`) with `valid_from`/`valid_to`; **corrections** stay in the segment; **start corrections** are one atomic retract-plus-assert; **segment** versus **identity** retraction; interval construction defined. 5.3: selection resolves revisions **within the valid-time segment**.
+- **Counterexample.** Revision 2's "first level both have" rule: A(marker 2, no time), B(no marker, published 10), C(marker 1, published 20) give A>C, C>B, B>A, a **cycle**. And January value 100 / February value 120: the old global head is the February revision, so a January query returned **no value**.
+- **Invariant.** The order is irreflexive, asymmetric, transitive and total; the result for valid time V is the head of the segment containing V among visible revisions.
+- **Tests.** T-14 (cycle impossible), T-15 (Jan 100 / Feb 120 and the correction/Q2 variants), T-16, T-17, T-01 to T-13.
+- **Uncertainty.** Whether providers give markers or publication times (U13); `valid_from` defaults for vendors that give none (published, else first ingested).
+- **Blocks.** 2A.
+
+### F06: concurrency at the write boundary
+
+- **Correction.** `DATA_MODEL.md` 6.2: the worker's only write is **`commit_batch`** (checkpoint, outbox, quarantine exist only inside it; outbox rows are written by trigger). Lease predicate (6.5): current token **and** lease owner **and** unexpired by the **database clock**, checked at the start and again before the commit sequence; `FOR SHARE` on the job row blocks takeover until the batch ends. **Transaction-specific authorisation:** `ingestion_batch.txid = txid_current()`. Bounds: TTL 30 s, heartbeat 10 s, transaction ≤ 10 s. 6.7: **group-level locking** (`fact_group`) plus a deferred constraint trigger; global lock order defined.
+- **Counterexamples.** (1) low=100, high=110; one writer sets low=105, another high=102: **4 of 6** interleavings of the per-field-check protocol break `low ≤ high`; with a group lock **0**. (2) A worker whose lease expired with **no takeover** still holds the current token: the token-only rule lets it write; the new rule rejects it.
+- **Invariants.** Any two transactions touching a group serialise on the group row; a write needs token + owner + unexpired lease at the boundary; checkpoint, outbox and observations commit together or not at all.
+- **Tests.** K-01 to K-19, especially K-16 (low/high), K-17 (revocation race), K-18 (lease boundary), K-19 (inseparability).
+- **Uncertainty.** PostgreSQL behaviour (`FOR SHARE` versus the `UPDATE` in `acquire_lease`, `clock_timestamp`, `transaction_timeout` availability by version) is **documented semantics I have not executed**; timing bounds are proposals (D09); the serialised commit clock needs a benchmark.
+- **Blocks.** 2A.
+
+### F07: lifecycle
+
+- **Correction.** `DATA_MODEL.md` 9: new status `suspended`; events `suspended`, `resumed`, `reopened`, `operator_resolution`; **authority ranks**; **simultaneous-event precedence** (`withdrawn` > `postponed`/`suspended` > rank > equal-rank conflict = `unknown`); `closed → open` only by `reopened` with rank 1 or an evidenced dual-control operator resolution; **superseded schedule suppression** (only the schedule segment valid at `t`; a halt suppresses later scheduled transitions until resumption); effective times for every event; the earlier `closed` interval stays in history.
+- **Counterexample.** Close scheduled 14 Jan, suspended 13 Jan 11:00: revision 2 would flip to `closed` at 14 Jan 24:00 from the old schedule; a vendor-only `reopened` would reopen a closed issue.
+- **Invariant.** One primary status at every instant; scheduled transitions come only from the valid segment; a halt wins ties.
+- **Tests.** L-12 to L-16 (plus L-01 to L-11).
+- **Uncertainty.** How sources report mid-bidding suspension; the overdue-listing grace period.
+- **Blocks.** 2A.
+
+### F08: subscription semantics
+
+- **Correction.** `DATA_MODEL.md` 10: `category_scheme` keyed by **board, exchange, governing-date kind and regulatory period**; `ipo_scheme_assignment` for **issue-specific rules and authoritative transitional notices**, with evidence; an unresolved scheme gives `scheme_unresolved`, **never a guess**. Categories form a tree; aggregation uses a named **antichain partition** verified at scheme load; NII = bNII + sNII means `{nii, bnii, snii}` is rejected; anchor/QIB composition is declared by the scheme.
+- **Counterexample.** Summing NII + bNII + sNII = 30 against an NII of 15 (model: double count). An issue opening before a rule's effective date but governed by a transitional notice is assigned by date alone.
+- **Invariant.** Every sum is over an antichain covering the root once; a scheme is chosen by evidence or explicit date rule, never guessed.
+- **Tests.** S-04, S-10 to S-13.
+- **Uncertainty.** Exchange circular content, including the reported July 2025 SME change (**not independently verified by me**).
+- **Blocks.** 2A (schema, domain); real scheme data at G3.
+
+### F09: numeric precision
+
+- **Correction.** `DATA_MODEL.md` 11.5: **persistence precision separated from display rounding.** Source decimals are stored unbounded and exact (the `NUMERIC(18,6)` truncation is removed); derived values are **exact rationals**; **one** rounding at delivery by integer arithmetic; medians over rationals. INR/paise conversions unchanged.
+- **Counterexample.** Exact 0.1250001 stored at six decimals becomes 0.125000 and rounds half-even to **0.12**; the exact value rounds to **0.13**.
+- **Invariant.** The delivered value is a function of the exact inputs only; a stored intermediate never changes the final result.
+- **Tests.** M-17, M-18 (plus M-01 to M-16).
+- **Uncertainty.** Half-even for display (D06); big-integer sizes for rational medians.
+- **Blocks.** 2A.
+
+### F10: comparison snapshots
+
+- **Correction.** `DATA_MODEL.md` 12.5 to 12.6 and `API_CONTRACTS.md` 5: **dynamic versus pinned** comparisons. A pinned snapshot stores a **manifest of observation identities and selection-relevant metadata (no values)**; reproduction reads those observations, applies the **current** read predicate, **withholds** unreadable cells and **never substitutes** another source or revision. Offer-time instant defined; explicit controls can only **tighten** a metric's own rule. **Canonical content** (hashed) is separated from **mutable metadata** (excluded).
+- **Counterexample.** Revoke source A after a comparison; re-running selection silently returns source B's 21 instead of A's 20 (model).
+- **Invariant.** A pinned cell is either its original canonical content or withheld; `contentHash` ignores timestamps and epochs.
+- **Tests.** R-19, T-11 (corrected), plus the API examples' hash check.
+- **Uncertainty.** Retention of manifests; whether pin creation (a write on the internal service) is wanted at all.
+- **Blocks.** 2B.
+
+### F11: ingestion and backfill
+
+- **Correction.** `DATA_MODEL.md` 13.2 classifies every response **before** writing: explicit replacement, sparse (writes **nothing**; default `omission_semantics = unchanged`), temporary failure, incomplete page, confirmed retraction. 13.3: provider snapshot token, keyset with **overlap**, an end-of-sweep **verification pass** for late inserts, expired-cursor handling, a **five-part completion check** and manifests. `field` omission is a **delivery** state (`no_observation`), not a stored fact (4.4). Final-data freshness reconciled (13.1): correction window versus settled thresholds, no class "never stale".
+- **Counterexamples.** A sparse response dropped a real EPS into `unavailable` (model); OFFSET paging duplicated a record after an insert behind the cursor, and keyset **without** a verification pass **missed** it.
+- **Invariants.** An omitted field never changes stored data; a watermark moves only after a complete, verified sweep.
+- **Tests.** F-10 to F-12, F-03 to F-05, D-08.
+- **Uncertainty.** What each provider actually supports (cursors, snapshots, totals, null semantics): unknown until a trial.
+- **Blocks.** 2A (fake adapter), 2D (real provider).
+
+### F12: complete API contracts and operator authorisation
+
+- **Correction.** `API_CONTRACTS.md` 3.1: normative types for **every endpoint** with the **full field-state union**, bounds, defaults, errors per endpoint, ordering, cursor expiry (10 min), list behaviour (dynamic, not snapshot-consistent), provenance and synthetic examples. **Machine-validated examples:** 16 files in `evidence/api_examples/` generated and checked by `evidence/api_examples.py`. Operator authorisation moved **into the privileged database functions** (`DATA_MODEL.md` 7.7: single-use, dual-signature approvals, role membership, verified inside the function). **The statement that per-page limits prevent bulk extraction is removed**: limits slow and expose extraction only.
+- **Counterexamples.** A privileged function called directly from psql bypassed a CLI-only check; "page-depth cap prevents walking the dataset" was false across many distinct queries.
+- **Invariant.** A privileged operation succeeds only with a valid single-use approval regardless of caller; no claim of extraction prevention.
+- **Tests.** Z-08 (direct invocation, 9 cases), Z-11, B-09 (reworded), the example validator.
+- **Uncertainty.** Whether the enumeration controls satisfy a provider's redistribution clause (licensing); the real indexes are untested.
+- **Blocks.** 2B (API); 2A (the database functions).
+
+### F13: gates and phase-mapped tests
+
+- **Correction.** `ACCEPTANCE_CRITERIA.md` **Phase map**: every one of **169** tests has exactly one first implementable phase (2A: 133, 2B: 22, 2C: 6, 2D: 8), checked mechanically. 2A: database, domain, ingestion, transactions. 2B: API, schemas, ETags, web, browser access. 2C: licensed staging and revocation drills. 2D: backfill and aggregates. T-11 corrected to compare canonical content. **GB-entry** added: Phase 2B needs **explicit owner authorization** (SD-17), not merely 2A acceptance.
+- **Counterexample.** A browser/API test scheduled in 2A (no API exists); reproducibility failing because `generatedAt` changed.
+- **Invariant.** No test precedes the phase that can run it; no phase starts without its gate.
+- **Tests.** The mapping check (`design_models.py` §12).
+- **Uncertainty.** Counts will change as 2A tasks are planned; thresholds are proposals.
+- **Blocks.** Planning approval; GB-entry.
+
+### N01: persisted metadata and finality
+
+- **Correction.** `DATA_MODEL.md` 4.5 restores **persisted, validated** `source_authority`, `assertion_class`, `date_certainty` (NOT NULL for date fields), `finality`, `change_kind`, `correction_reason`, `corrects_valid_from`, `retracts_scope`, and `field_definition.correction_policy`. **Finality is set only from an explicit source assertion and never inferred.** Final-subscription authority and labels defined; selection for finals considers `finality = final` only.
+- **Counterexample.** "Last observation after bidding closes is final" (model) promotes an intraday figure to final.
+- **Invariant.** No observation is final unless a source asserted it; "Final (exchange)" requires exchange authority.
+- **Tests.** N-01 to N-05.
+- **Uncertainty.** Which provider fields mean "final" (per adapter, from documentation).
+- **Blocks.** 2A.
+
+### N02: governance
+
+See B.1. **Blocks.** Nothing in engineering; required for an accurate record.
+
+## B.3 Validation
+
+All checks were run on 2026-11-13 against this commit's files. They are **design-model and documentation-consistency checks, not tests of an implementation.**
+
+| Check | How | Result |
+| --- | --- | --- |
+| Codex counterexamples and the corrected rules | `evidence/design_models.py` (stdlib; `python3 -I`; does not touch application code) | **45 of 45 checks pass.** Reproduced the old failures and the new rules for: total-order cycle and transitivity (300 random sets × 3 modes, 0 violations); valid-time selection (old returns no value for January; new 100, with correction and retraction cases); cross-field interleavings (4/6 violate without a group lock, 0 with); lease expiry without takeover; nested-cache revocation (590 s / 1,190 s old, 300 s new); pinned-snapshot substitution (21 vs withheld); sparse refresh; OFFSET duplicate and keyset-without-verification miss; nested categories (double count 30 vs 15; antichain rule); 0.1250001 → 0.13 vs 0.12; INR conversions; last-intraday-not-final; phase-map coverage |
+| API examples match the contract | `evidence/api_examples.py` generates and validates 16 example files | **All valid:** field-state union, money formats and display consistency, rejection of the old wrong pair, list ordering and depth cap, reserved-namespace ids, antichain partitions, no final intraday, canonical hash recomputed and independent of mutable metadata |
+| Cross-references and test IDs | scripts over the eight documents | No broken section references; every cited test ID is defined |
+| Stale terms | grep for removed revision-2 mechanisms | Only deliberate occurrences remain (correction notes, regression tests) |
+| Status enumeration | all nine statuses present in the data model, API and product documents | Consistent |
+| Stage 1 untouched | `git status`: only `docs/` and `AGENTS.md` | No file under `apps/` or `packages/` changed |
+
+**What these checks do not show.** The models are **small abstractions of the protocols, not proofs**, and they model my reading of PostgreSQL semantics (`FOR SHARE` blocking an `UPDATE` of the same row, `clock_timestamp()` versus `now()`, deferred constraint triggers); **no SQL was executed and PostgreSQL was not started.** The commit-ordered clock (5.4) is argued, not run. The interleaving model has two writers only. Nothing is independently reviewed. No Stage 1 suite was re-run (no application file changed).
+
+## B.4 Remaining external blockers
+
+1. Executed licences and the completed rights matrix (F01); upstream authority; backup and termination terms; price.
+2. The full Revision 2 Codex report, which was not in the prompt (see Provenance).
+3. Exchange circulars for category schemes and transitional notices (F08), including verification of the reported July 2025 SME change.
+4. Provider documentation or a bounded trial for ordering markers, omission semantics, cursors, snapshot tokens and totals (F05, F11).
+5. SEBI permission; counsel review; external-ledger storage and network placement decisions.
+
+## B.5 Pending owner decisions (all PENDING; none recorded)
+
+SD-01 to SD-16 as listed in `IMPLEMENTATION_PLAN.md` section 6, plus **SD-17 (Phase 2B authorization, GB-entry)**, and scope changes (SC-n). New proposals needing the owner's decision: revocation bound (`T_MAX` 300 s, replicas 15 s, 315 s total); lease 30 s / heartbeat 10 s / transaction ≤ 10 s; whether pinned snapshots (a write on the internal service) are wanted; the external revocation ledger and the stay-degraded startup rule.
+
+## B.6 Exact scope for Codex's next re-review
+
+Against `docs/stage-2/` at the new HEAD:
+1. **F05:** the total order, missing-marker rule, segments and interval construction; run `evidence/design_models.py`.
+2. **F03:** that `readable()` is the single predicate used by every path; the absolute-`deliverUntil` rule for every layer including 304 and stale-if-error; race-safety of `set_rights` against `commit_batch`; restore watermark and fail-closed startup.
+3. **F06:** `commit_batch` (any path that could separate checkpoint, outbox or observations); the lease checks and `FOR SHARE` argument; group locking and the lock order; whether the cross-field invariants beyond price band, structure and financial period are covered.
+4. **F07:** the transition table, authority ranks and the simultaneous-event rules.
+5. **F08:** scheme assignment rules and antichain partitions, including transitional notices.
+6. **F09, F10:** exact rational state and single rounding; the pinned-snapshot rule; offer-time precedence; the canonical/mutable split.
+7. **F11:** the response classification table, snapshot/overlap/verification strategy and completion check.
+8. **F12:** the type definitions and the 16 examples (`python3 -I docs/stage-2/evidence/api_examples.py`); DB-level operator authorisation.
+9. **F13, F01, N01, N02:** the phase map and GB-entry; G3/G4 checklists and the absence of any claimed licence; persisted metadata and finality; the governance text.
+
+**Out of scope:** implementation; Stage 1 code; the first and second reviews' already-accepted items (F02, F04) except for regressions.
+
+**Do not treat as decided:** every number labelled "proposed", half-even display rounding, the headline-exchange policy, the Retail/Individual mapping, any vendor.
+
+---
+
+# PART A: first remediation (revision 2, `6a272cc`), kept for traceability
 
 ## 1. Status reconciliation (Task A)
 

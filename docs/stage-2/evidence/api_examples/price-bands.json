@@ -1,0 +1,150 @@
+{
+  "data": {
+    "finalIssuePrice": {
+      "authority": "exchange",
+      "certainty": null,
+      "class": "official_disclosure",
+      "finality": null,
+      "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+      "note": null,
+      "publishedAt": "2027-01-05T18:00:00+05:30",
+      "reason": null,
+      "sourceIds": [
+        "src_synthetic_a"
+      ],
+      "stale": false,
+      "state": "not_disclosed",
+      "valid": {
+        "from": "2026-12-01",
+        "precision": "date",
+        "to": null
+      },
+      "value": null
+    },
+    "segments": [
+      {
+        "high": {
+          "authority": "exchange",
+          "certainty": null,
+          "class": "official_disclosure",
+          "finality": null,
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-05T18:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2026-12-01",
+            "precision": "date",
+            "to": null
+          },
+          "value": {
+            "display": "₹210.00",
+            "paise": 21000
+          }
+        },
+        "low": {
+          "authority": "exchange",
+          "certainty": null,
+          "class": "official_disclosure",
+          "finality": null,
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-05T18:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2026-12-01",
+            "precision": "date",
+            "to": null
+          },
+          "value": {
+            "display": "₹190.00",
+            "paise": 19000
+          }
+        },
+        "validFrom": "2026-12-01",
+        "validTo": "2026-12-20"
+      },
+      {
+        "high": {
+          "authority": "exchange",
+          "certainty": null,
+          "class": "official_disclosure",
+          "finality": null,
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-05T18:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2026-12-20",
+            "precision": "date",
+            "to": null
+          },
+          "value": {
+            "display": "₹222.00",
+            "paise": 22200
+          }
+        },
+        "low": {
+          "authority": "exchange",
+          "certainty": null,
+          "class": "official_disclosure",
+          "finality": null,
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-05T18:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2026-12-20",
+            "precision": "date",
+            "to": null
+          },
+          "value": {
+            "display": "₹200.00",
+            "paise": 20000
+          }
+        },
+        "validFrom": "2026-12-20",
+        "validTo": null
+      }
+    ]
+  },
+  "meta": {
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "synthetic_data",
+      "past_performance"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

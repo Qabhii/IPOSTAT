@@ -1,4 +1,4 @@
-# Stage 2 — security and licensing (PROPOSED, revision 2)
+# Stage 2 — security and licensing (PROPOSED, revision 3)
 
 **Status:** PROPOSED, revised after Codex's REQUEST CHANGES review (F01, F02, F03, F06, F12; see `CODEX_REMEDIATION_REPORT.md`). Revision 2 adds: a field-level rights model and default-deny rule (section 4), internal service authentication and trusted-proxy rules (section 2), outbound SSRF controls (section 3), operator authentication (section 2.5), backup and retention treatment (section 4.2), and an extended source checklist (section 5).
 
@@ -26,7 +26,7 @@
 - **Internal, read-only service** consumed only by `apps/web` (`API_CONTRACTS.md` section 1). Strict input validation (Zod) with bounded `q`, page, pageSize and depth cap; unknown parameters rejected.
 - Parameterized SQL only (Kysely); no string-built queries.
 - Rate limiting per service identity and attested client IP; request body limits (GET-only routes accept no body).
-- **Database roles** (`DATA_MODEL.md` section 6.4): `app_api` has no base-table access and can execute delivery functions only; `app_worker` has **no direct table DML** and can only execute named, scoped `SECURITY DEFINER` functions (`record_observations`, `advance_checkpoint`, `acquire_lease`, `heartbeat`, `complete_run`, `quarantine`, `append_outbox`); `app_operator` can execute `purge_source`, `set_rights` and `resolve_conflict`, each writing an audit row; `app_migrator` is DDL-only and unused at runtime. No superuser in application paths. Observations are immutable (UPDATE/DELETE revoked and trigger-blocked) except through the purge function. A test enumerates grants (K-12).
+- **Database roles** (`DATA_MODEL.md` section 6.4): `app_api` has no base-table access and can execute delivery functions only; `app_worker` has **no direct table DML** and can execute only `commit_batch`, `acquire_lease`, `heartbeat` and `fail_run` (checkpoint, outbox and quarantine writes exist only inside `commit_batch`); `app_operator` can execute `set_rights`, `purge_source`, `resolve_conflict`, `resolve_lifecycle` and `start_backfill`, each **verifying a single-use, dual-signature approval inside the function** (`DATA_MODEL.md` 7.7) and writing an audit row; `app_approver` can only sign approvals; `app_migrator` is DDL-only and unused at runtime. No superuser in application paths. Observations are immutable (UPDATE/DELETE revoked and trigger-blocked) except through the purge function. A test enumerates grants (K-12).
 - Error responses are problem+json without internals. Logs are allowlisted fields only (`ARCHITECTURE.md` section 8).
 - Security headers on web (CSP, HSTS at deployment, frame-ancestors none), carried over from Stage 1 decisions as applicable.
 - Dependency policy: pinned versions, `pnpm audit` gate, documented justification for each new package (X-05).
@@ -51,8 +51,9 @@
 ### 2.5 Operator authentication and audit
 
 - Stage 2 has **no operator web UI and no HTTP admin API**. Operators use a CLI on a trusted host with database role `app_operator`, issued by the owner.
-- Every command records actor, command, target, **approval reference** and outcome in `operator_audit_log`; the CLI refuses rights changes, purges and backfills without an approval id that exists in `DECISIONS.md`.
-- **Dual control** (two named approvers) for `set_rights` and `purge_source` is proposed. Operator identity, MFA and RBAC beyond this belong to P10/D07 and are **PENDING**; this document does not design them.
+- **Authorisation is enforced at the privileged database operation, not only in the CLI.** Each privileged function checks, inside its own transaction, that the caller is an `app_operator` member and holds a matching, unexpired, **single-use** approval with **two distinct approver signatures** (neither the requester) and a `decision_ref`. A direct function call from psql or another client is refused identically (`DATA_MODEL.md` 7.7; tests Z-08, R-14).
+- The CLI additionally cross-checks `decision_ref` against `DECISIONS.md` (the database cannot read that file) and records actor, command, target and outcome in `operator_audit_log`.
+- Operator identity management, MFA and RBAC beyond this belong to P10/D07 and are **PENDING**; this document does not design them.
 
 ## 3. Outbound controls (SSRF) and prohibited actions
 
@@ -96,8 +97,8 @@ Per representation, what must happen on revocation, expiry or termination (full 
 - **Normalised observations:** withheld at once on revocation; purged where the contract or owner policy requires it.
 - **Derived values and stored snapshots:** found by `lineage`, withheld, then purged or recomputed from remaining permitted inputs.
 - **Caches:** keyed by `rights_epoch`, TTL-capped by the revocation deadline, purged through the outbox.
-- **Backups:** expire after a bounded retention (proposed ≤ 35 days). A restore **must replay the `purge_ledger` and re-apply current rights before the service starts**. Whether a provider allows backup copies is a licence question (**U12**).
-- **Revocation deadlines** (database immediate; service replicas ≤ 15 s; edge ≤ 5 min) are proposals for the owner to approve and measure (**PENDING D10**).
+- **Backups:** expire after a bounded retention (proposed ≤ 35 days). Each backup records a rights watermark. A restore **must reconcile with the external revocation ledger, advance `rights_epoch` past it and pass the startup scan before the service serves**; an unreachable ledger keeps the service in `rights-degraded` (503) (`DATA_MODEL.md` 7.6). Whether a provider allows backup copies is a licence question (**U12**).
+- **Revocation deadlines** (database immediate; service replicas ≤ 15 s; last cached copy ≤ 15 s + `T_MAX` = 315 s, with `T_MAX` proposed at 300 s) are proposals for the owner to approve and measure (**PENDING D10**). They hold by absolute `deliverUntil`, whether or not purge succeeds (`DATA_MODEL.md` 7.4).
 
 ## 5. Source approval checklist (D05 register entry)
 

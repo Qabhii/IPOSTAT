@@ -1,0 +1,401 @@
+{
+  "data": {
+    "categories": [
+      {
+        "aggregationRole": "subtotal",
+        "code": "qib",
+        "parentCode": "total",
+        "sourceLabel": "Qualified Institutional Buyers"
+      },
+      {
+        "aggregationRole": "leaf",
+        "code": "anchor",
+        "parentCode": "qib",
+        "sourceLabel": "Anchor Investors"
+      },
+      {
+        "aggregationRole": "leaf",
+        "code": "qib_ex_anchor",
+        "parentCode": "qib",
+        "sourceLabel": "QIB (excluding anchor)"
+      },
+      {
+        "aggregationRole": "subtotal",
+        "code": "nii",
+        "parentCode": "total",
+        "sourceLabel": "Non-Institutional Investors"
+      },
+      {
+        "aggregationRole": "leaf",
+        "code": "bnii",
+        "parentCode": "nii",
+        "sourceLabel": "bNII (above ₹10 lakh)"
+      },
+      {
+        "aggregationRole": "leaf",
+        "code": "snii",
+        "parentCode": "nii",
+        "sourceLabel": "sNII (₹2 lakh to ₹10 lakh)"
+      },
+      {
+        "aggregationRole": "leaf",
+        "code": "retail_individual",
+        "parentCode": "total",
+        "sourceLabel": "Retail Individual Investors"
+      }
+    ],
+    "finalFigure": {
+      "authority": null,
+      "certainty": null,
+      "class": null,
+      "finality": null,
+      "lastVerifiedAt": null,
+      "note": null,
+      "publishedAt": null,
+      "reason": "no_observation",
+      "sourceIds": [],
+      "stale": null,
+      "state": "unavailable",
+      "valid": null,
+      "value": null
+    },
+    "matrix": [
+      {
+        "bidDay": 3,
+        "categoryCode": "qib_ex_anchor",
+        "consolidationBasis": "exchange_consolidated",
+        "cutoff": "2027-01-14T17:00:00+05:30",
+        "offeredBasis": "category_ex_anchor",
+        "sharesBid": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 2000000000
+        },
+        "sharesOffered": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 20000000
+        },
+        "times": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": {
+            "scale": 2,
+            "unit": "times",
+            "value": "100.00"
+          }
+        }
+      },
+      {
+        "bidDay": 3,
+        "categoryCode": "bnii",
+        "consolidationBasis": "exchange_consolidated",
+        "cutoff": "2027-01-14T17:00:00+05:30",
+        "offeredBasis": "category_allocation",
+        "sharesBid": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 1234567800
+        },
+        "sharesOffered": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 10000000
+        },
+        "times": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": {
+            "scale": 2,
+            "unit": "times",
+            "value": "123.46"
+          }
+        }
+      },
+      {
+        "bidDay": 3,
+        "categoryCode": "snii",
+        "consolidationBasis": "exchange_consolidated",
+        "cutoff": "2027-01-14T17:00:00+05:30",
+        "offeredBasis": "category_allocation",
+        "sharesBid": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 250000000
+        },
+        "sharesOffered": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 5000000
+        },
+        "times": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": {
+            "scale": 2,
+            "unit": "times",
+            "value": "50.00"
+          }
+        }
+      },
+      {
+        "bidDay": 3,
+        "categoryCode": "retail_individual",
+        "consolidationBasis": "exchange_consolidated",
+        "cutoff": "2027-01-14T17:00:00+05:30",
+        "offeredBasis": "category_allocation",
+        "sharesBid": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 70000000
+        },
+        "sharesOffered": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": 35000000
+        },
+        "times": {
+          "authority": "vendor_derived",
+          "certainty": null,
+          "class": "third_party_observation",
+          "finality": "provisional",
+          "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+          "note": null,
+          "publishedAt": "2027-01-14T17:00:00+05:30",
+          "reason": null,
+          "sourceIds": [
+            "src_synthetic_a"
+          ],
+          "stale": false,
+          "state": "available",
+          "valid": {
+            "from": "2027-01-14T17:00:00+05:30",
+            "precision": "instant",
+            "to": null
+          },
+          "value": {
+            "scale": 2,
+            "unit": "times",
+            "value": "2.00"
+          }
+        }
+      }
+    ],
+    "partitions": {
+      "leaf": [
+        "anchor",
+        "qib_ex_anchor",
+        "bnii",
+        "snii",
+        "retail_individual"
+      ],
+      "top_level": [
+        "qib",
+        "nii",
+        "retail_individual"
+      ]
+    },
+    "scheme": {
+      "basis": "effective_period",
+      "board": "mainboard",
+      "exchange": "NSE",
+      "label": "Synthetic Mainboard scheme v1 (invented)",
+      "schemeId": "scheme_syn_mainboard_nse_v1"
+    }
+  },
+  "meta": {
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "disclaimers": [
+      "synthetic_data",
+      "past_performance"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    }
+  }
+}

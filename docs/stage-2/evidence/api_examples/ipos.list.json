@@ -1,0 +1,399 @@
+{
+  "data": [
+    {
+      "board": "mainboard",
+      "closeDate": {
+        "authority": "exchange",
+        "certainty": "confirmed",
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": "2027-01-14"
+      },
+      "exchanges": [
+        "NSE",
+        "BSE"
+      ],
+      "id": "0f927113-0f6a-58a3-ac31-be40c05d74fb",
+      "issueSize": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": {
+          "display": "₹27,870 crore",
+          "paise": "27870000000000"
+        }
+      },
+      "listingDate": {
+        "authority": "exchange",
+        "certainty": "tentative",
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": "2027-01-19"
+      },
+      "name": "Example Industries Ltd (illustrative)",
+      "openDate": {
+        "authority": "exchange",
+        "certainty": "confirmed",
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": "2027-01-12"
+      },
+      "priceBandHigh": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": {
+          "display": "₹222.00",
+          "paise": 22200
+        }
+      },
+      "slug": "synthetic-example-industries-2027",
+      "status": {
+        "postCloseStage": null,
+        "reasons": [],
+        "rule": "status-v3",
+        "statusPrecision": "date",
+        "transitionUncertain": false,
+        "value": "upcoming"
+      }
+    },
+    {
+      "board": "mainboard",
+      "closeDate": {
+        "authority": "exchange",
+        "certainty": "confirmed",
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": "2026-12-04"
+      },
+      "exchanges": [
+        "NSE",
+        "BSE"
+      ],
+      "id": "1ef1df67-f1d4-598f-b61b-128c57b4f386",
+      "issueSize": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": {
+          "display": "₹30,000 crore",
+          "paise": "30000000000000"
+        }
+      },
+      "listingDate": {
+        "authority": "exchange",
+        "certainty": "tentative",
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": "2026-12-09"
+      },
+      "name": "Sample Components Ltd (illustrative)",
+      "openDate": {
+        "authority": "exchange",
+        "certainty": "confirmed",
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": "2026-12-02"
+      },
+      "priceBandHigh": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "available",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": {
+          "display": "₹150.00",
+          "paise": 15000
+        }
+      },
+      "slug": "synthetic-sample-components-2026",
+      "status": {
+        "postCloseStage": "trading_confirmed",
+        "reasons": [],
+        "rule": "status-v3",
+        "statusPrecision": "instant",
+        "transitionUncertain": false,
+        "value": "listed"
+      }
+    },
+    {
+      "board": "sme",
+      "closeDate": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "not_disclosed",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": null
+      },
+      "exchanges": [
+        "NSE_EMERGE"
+      ],
+      "id": "f632c017-161e-5eca-a295-6ac9ffb60f4a",
+      "issueSize": {
+        "authority": null,
+        "certainty": null,
+        "class": null,
+        "finality": null,
+        "lastVerifiedAt": null,
+        "note": null,
+        "publishedAt": null,
+        "reason": null,
+        "sourceIds": [],
+        "stale": null,
+        "state": "withheld_by_licence",
+        "valid": null,
+        "value": null
+      },
+      "listingDate": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "not_disclosed",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": null
+      },
+      "name": "Model Foods Ltd (illustrative)",
+      "openDate": {
+        "authority": "exchange",
+        "certainty": null,
+        "class": "official_disclosure",
+        "finality": null,
+        "lastVerifiedAt": "2026-11-12T08:45:00+05:30",
+        "note": null,
+        "publishedAt": "2027-01-05T18:00:00+05:30",
+        "reason": null,
+        "sourceIds": [
+          "src_synthetic_a"
+        ],
+        "stale": false,
+        "state": "not_disclosed",
+        "valid": {
+          "from": "2026-12-01",
+          "precision": "date",
+          "to": null
+        },
+        "value": null
+      },
+      "priceBandHigh": {
+        "authority": null,
+        "certainty": null,
+        "class": null,
+        "finality": null,
+        "lastVerifiedAt": null,
+        "note": null,
+        "publishedAt": null,
+        "reason": "no_observation",
+        "sourceIds": [],
+        "stale": null,
+        "state": "unavailable",
+        "valid": null,
+        "value": null
+      },
+      "slug": "synthetic-model-foods-2027",
+      "status": {
+        "postCloseStage": null,
+        "reasons": [],
+        "rule": "status-v3",
+        "statusPrecision": "date",
+        "transitionUncertain": false,
+        "value": "announced"
+      }
+    }
+  ],
+  "meta": {
+    "dataCutoff": 48211,
+    "dataMode": "synthetic",
+    "deliverUntil": "2026-11-12T09:05:00+05:30",
+    "dir": "desc",
+    "disclaimers": [
+      "synthetic_data",
+      "past_performance"
+    ],
+    "generatedAt": "2026-11-12T09:00:00+05:30",
+    "page": 1,
+    "pageSize": 20,
+    "rightsEpoch": 17,
+    "selectionPolicy": "sel-1",
+    "sort": "openDate",
+    "sources": {
+      "src_synthetic_a": {
+        "attribution": null,
+        "kind": "synthetic",
+        "name": "Synthetic fixture source (invented)",
+        "url": null
+      }
+    },
+    "total": 3,
+    "totalExact": true,
+    "withheldCount": 0
+  }
+}
