@@ -1,6 +1,8 @@
-# Stage 2 — architecture (PROPOSED)
+# Stage 2 — architecture (PROPOSED, revision 2)
 
-**Status:** PROPOSED for review. It refines the root `docs/ARCHITECTURE.md` (whose overall shape is D02, still PROPOSED) for the Stage 2 real-data scope.
+**Status:** PROPOSED, revised after Codex's REQUEST CHANGES review of `b2d1777` (F02, F03, F06, F11; see `CODEX_REMEDIATION_REPORT.md`). Revision 2 changes: an **internal** research service with enforced boundaries (sections 1, 2), transaction boundaries, leases and fencing (section 4), rights enforcement in the read path (sections 6, 10), and the corrected job set (section 5).
+
+**Original status:** PROPOSED for review. It refines the root `docs/ARCHITECTURE.md` (whose overall shape is D02, still PROPOSED) for the Stage 2 real-data scope.
 - **Builds on approved decisions:** D12–D19 (Approval A01), notably PostgreSQL as the sole canonical store (D14), Redis only for derived caches (D15), a Postgres transactional outbox (D16), central authorization (D18), and no capacity claim without a benchmark (D19).
 - **Authorizes nothing:** no package installation, runtime, provider connection or deployment.
 
@@ -13,7 +15,7 @@ flowchart LR
     end
     subgraph IPOSTAT[IPO STAT - proposed]
       W[apps/web<br/>Next.js, server-rendered]
-      A[apps/api<br/>read-only research API]
+      A[apps/api<br/>INTERNAL research service<br/>no public ingress]
       K[apps/worker<br/>ingestion + scheduler]
       P[(PostgreSQL<br/>canonical + jobs + outbox)]
       C[(Redis - optional, later<br/>derived cache, rate counters)]
@@ -25,7 +27,7 @@ flowchart LR
       S3[Official documents<br/>SEBI / NSE / BSE links]
     end
     V -->|HTTPS| W
-    W -->|server-side fetch| A
+    W -->|server-side fetch<br/>service identity svc-web| A
     A --> P
     A -.-> C
     K --> P
@@ -37,18 +39,20 @@ flowchart LR
     W --> O
 ```
 
-**Hard boundaries:**
-- The browser talks only to `apps/web`.
+**Hard boundaries (revised, F02):**
+- The browser talks only to `apps/web`. **`apps/api` is an internal research service, not a public API.** It has no public ingress, authenticates every call by service identity (mTLS or short-lived signed token), sends no CORS headers, and rejects browser `Origin` requests. CORS is not access control (`API_CONTRACTS.md` section 1).
+- No third-party programmatic access, bulk export or data feeds are offered. A third-party API would be a separate licensed product and a separate approval.
 - Only `apps/worker` holds provider credentials and makes outbound provider calls.
-- `apps/api` is read-only toward the public, and the database is reachable only from the API, the worker and migrations.
+- The database is reachable only from the research service (`app_api`, delivery functions only), the worker (`app_worker`, write functions only), the operator CLI (`app_operator`) and migrations (`app_migrator`). Roles are in `DATA_MODEL.md` section 6.4.
+- Rights are enforced **in the read path at selection and at delivery**, not by a scheduled job (`DATA_MODEL.md` section 7).
 
 ## 2. Components
 
 | Component | Responsibility | Must not |
 | --- | --- | --- |
 | `apps/web` (exists) | Render pages; call `apps/api` from server components or route handlers; HTTP caching headers; Stage 1 UI and synthetic regression tests | Hold provider keys; query the database directly; compute financial metrics (it displays API values) |
-| `apps/api` (new) | Versioned read-only REST (`API_CONTRACTS.md`); input validation; the response field registry; licence-aware output filtering; cache headers; per-client rate limiting | Write domain data from public requests; call providers |
-| `apps/worker` (new) | Scheduler, ingestion pipeline, backfills, reconciliation, licence-expiry enforcement, provider health | Serve public traffic |
+| `apps/api` (new, **internal**) | Versioned read-only REST for `apps/web` (`API_CONTRACTS.md`); input validation; the metric registry; **rights-aware selection and delivery** (second check against the rights snapshot, `rights_epoch` on every response, fail closed); cache headers; per-identity and attested-client rate limiting | Be reachable from the internet; write domain data; call providers; return data without a usable grant for the channel |
+| `apps/worker` (new) | Scheduler, ingestion pipeline, backfills, reconciliation sweeps, retention clean-up, provider health. **Not** the rights control. | Serve public traffic; write outside the `app_worker` functions; write without a current fencing token |
 | `packages/research-domain` (new) | Domain modules: `catalog` (issuers, IPOs, identifiers), `observations` (fact tables, revisions, precedence, status derivation), `metrics` (documented formulas), `comparison` (field registry) | Import Next.js, HTTP frameworks or provider SDKs |
 | `packages/ingestion` (new) | Provider adapter interface, adapters, normalizers, validators, rate limiter and circuit breaker | Be importable by `apps/web` (enforced by the D13 boundary lint) |
 | `packages/research-contracts` (new, v1) | Zod schemas and TypeScript types for API DTOs, shared by API and web | Contain secrets or server configuration |
@@ -115,15 +119,24 @@ flowchart LR
 - Lot size a positive integer.
 - Dates are real calendar dates, reusing the strict rules from `apps/web/src/lib/isoDate.ts` (proposed to move into a shared package with MT-01); `open ≤ close ≤ listing`.
 - Subscription multiples ≥ 0, with shares bid and offered consistent with the multiple within tolerance.
-- Currency is INR. Amounts in crore or lakh are converted to paise by exact decimal arithmetic, never floating point.
-- Timestamps carry a zone; a date-only value is treated as an IST calendar date.
+- Currency is INR. Amounts in crore or lakh are converted to paise by exact decimal arithmetic (lakh × 10^7, crore × 10^9), never floating point. A value that is not an exact integer number of paise is quarantined, not rounded (`DATA_MODEL.md` 11.4).
+- Timestamps carry a zone; a date-only value is kept as an IST calendar date with `precision: date` and is **never converted to 00:00**.
+- **Rights check on write:** every field written needs a usable `normalized_observation` grant; raw payloads and quarantine excerpts are written only with their own grants (default: not stored). Otherwise the field is quarantined with a value hash only.
+- Offer-document URLs are accepted only as `https` links on allowlisted official domains and are never fetched.
 - Unknown enum values are quarantined, never coerced.
 
-**Idempotency and retries:**
-- Each job has an idempotency key: `(job_kind, source, params hash, scheduled_slot)`.
-- Observation inserts are idempotent (`DATA_MODEL.md` section 4).
-- Retries use exponential backoff with jitter, a bounded number of attempts, and respect `Retry-After`. After exhaustion, the job goes to a dead letter with an operator alert.
+**Transaction boundaries (F06)**, specified in `DATA_MODEL.md` section 6:
+- Fetch, hash and normalise run **outside** any database transaction.
+- **TX-INGEST** is one transaction per page or logical batch (≤ 500 observations): lease and fencing check → source/licence/rights check → lock identities in ascending id order → write revisions and move heads → outbox events → coverage → checkpoint (guarded by the fencing token) → run counters → `ingest_clock` commit sequence last. It commits as a whole or not at all.
+- Retried on deadlock/serialisation/lock-timeout, bounded; other errors roll back and leave the checkpoint unchanged.
+- Crash behaviour for every point (before fetch, before the transaction, mid-transaction, after commit, outbox pending, stale worker) is tabulated in `DATA_MODEL.md` 6.6 and tested with failpoints.
+
+**Idempotency, leases and retries:**
+- Each job has an idempotency key `(job_kind, source, params hash, scheduled_slot)` and a **lease with a monotonic fencing token** (`DATA_MODEL.md` 6.5). Every write function re-verifies the token inside its transaction, so a worker that lost its lease cannot write even if it is still running.
+- Observation inserts are idempotent by `(fact_identity_id, idempotency_key)`; a replay is a no-op plus a verification touch.
+- Retries use exponential backoff with jitter, a bounded number of attempts, and respect `Retry-After`. **After exhaustion** the job goes to a dead letter with an operator alert, the checkpoint is **not** advanced, and `last_verified_at` is not advanced.
 - Jobs are at-least-once, and every step is safe to repeat.
+- **Partial responses never advance the watermark and never imply deletion** (`DATA_MODEL.md` 13.2).
 
 ## 5. Scheduling (proposed cadences, bounded by each licence's rate limits)
 
@@ -133,20 +146,23 @@ flowchart LR
 | `refresh_upcoming` | Every 6 h | New announcements, date and price-band revisions |
 | `finalize_closed` | Daily, until listing + 1 day | Final subscription, allotment date, listing result |
 | `refresh_gmp` | 2–3 times a day while the issue is open or upcoming | **Only if** a GMP source is approved |
-| `backfill_range` | Manual (CLI), resumable with a checkpoint per page or year | Bounded by quota; dry-run mode; only within licensed history |
-| `licence_enforcement` | Daily | Withhold or remove data past a licence's retention or termination |
-| `freshness_audit` | Every 15 min | Emits stale-data metrics and alerts |
+| `backfill_range` | Manual (CLI), resumable by stable cursor and checkpoint (never OFFSET paging) | Bounded by quota; dry-run mode; only within licensed history; singleton per `(source, range)` lease; unmatched provider records go to a review queue, not new IPOs |
+| `retention_cleanup` | Daily | **Clean-up only**: purge data past `max_retention_days` or after `on_termination` obligations, via `purge_source`. **Not the rights control**: revocation is enforced at selection and delivery and takes effect without this job running (`DATA_MODEL.md` 7.4). |
+| `reconciliation_sweep` | Listing +1 d, +7 d, +30 d, +90 d, then annually | Verification and correction/retraction detection (`DATA_MODEL.md` 13.5) |
+| `catch_up` | After a provider outage | Re-enumerate the outage window from the checkpoint |
+| `freshness_audit` | Every 15 min | Emits stale-data metrics (based on `last_verified_at`) and alerts |
+| `rights_epoch_watch` | Continuous | Confirms replicas picked up each `rights_epoch` within the target; alerts otherwise |
 
 The market calendar (trading holidays) is a maintained table, from an official source or entered manually and reviewed.
 
 ## 6. Read path and caching
 
 1. `apps/web` server components fetch `apps/api` with a short revalidate window (e.g. 60 s for open issues, 1 h for historical pages).
-2. `apps/api` reads the current-view tables. Responses carry `Cache-Control` and `ETag`, plus `meta.asOf`/`freshness` (`API_CONTRACTS.md` section 2).
-3. A CDN cache can sit in front of public GETs later (deployment is a separate approval).
+2. `apps/api` reads **delivery functions** that apply rights and the selection policy (not base tables). Responses carry `ETag`, `meta.rightsEpoch`, `meta.selectionPolicy` and per-field `lastVerifiedAt` (`API_CONTRACTS.md` section 2).
+3. A CDN can sit in front of the **web pages** later (deployment is a separate approval). Pages and edge entries for rights-limited data carry `s-maxage` ≤ the revocation deadline (proposed 5 min), and cache keys include `rights_epoch`. The research service itself is never behind a public cache.
 4. **Redis is not needed for the first release.** Postgres with indexed current-view tables, plus HTTP caching, is enough for the expected data volume: thousands of IPOs and hundreds of thousands of observations. Redis is added (D15) only on measured need, e.g. API rate-limit counters across replicas or hot-response caching.
 
-Cache invalidation goes through the outbox (D16): an ingestion commit records an `ipo_changed` event, and a dispatcher purges or bumps the relevant cache keys.
+Cache invalidation goes through the outbox (D16): an ingestion commit records an `ipo_changed` event, and a rights change records `rights_changed` in the same transaction as the `rights_epoch` bump. A dispatcher purges or bumps the relevant cache keys. The TTL cap bounds exposure even if purge fails.
 
 ## 7. Technology choices requiring decision (recommendations)
 
@@ -159,6 +175,12 @@ Cache invalidation goes through the outbox (D16): an ingestion commit records an
 | Local runtime | PostgreSQL 16/17 via Docker Compose (local only) | Reproducible | Native Postgres install |
 | Observability | OpenTelemetry SDK + structured JSON logs with an allowlisted field logger | Vendor-neutral | Vendor SDK directly |
 
+**Selection constraints added by the review (F06).** Whichever job engine is chosen must be evaluated against, and may not weaken:
+- application-level **lease fencing**: our write functions verify `(job_id, fencing_token)` inside the data transaction. If an engine cannot expose a monotonic token, we keep our own lease table beside it;
+- **no provider payload in job or queue rows** (job parameters are bounded and contain no payload; otherwise queue tables become an unlicensed storage path, tested by the prohibited-storage canary test);
+- participation in the same transaction as the outbox and data writes;
+- the PostgreSQL **`btree_gist`** extension (for exclusion constraints) is a runtime extension and is part of the runtime approval (SD-05), not an assumed default.
+
 Each new package is a dependency addition that needs a documented justification and owner approval of the installation scope (`AGENTS.md`). Exact versions are pinned at the time of the install task.
 
 ## 8. Monitoring and provider health
@@ -170,6 +192,10 @@ Each new package is a dependency addition that needs a documented justification 
 | Quarantine rate | Over 2% of records in a run (threshold proposed) |
 | Unresolved data conflicts | Any conflict on a price, lot or date fact |
 | Quota headroom | Under 20% of the daily quota before 15:00 IST |
+| Rights epoch propagation | Any replica behind the database `rights_epoch` for more than the target |
+| Fencing rejections | Any (expected only after a lease loss); sustained rate means lease TTL is mis-set |
+| Outbox backlog | Oldest undispatched event older than the cache-purge target |
+| Coverage manifests | Any `partial` or `unknown` manifest older than 7 days |
 | API latency and errors | p95 or 5xx error rate over thresholds (to be set under D09) |
 
 Health is visible to operators via a CLI or protected internal endpoint in Stage 2. The employee web UI waits for P10/D07.
@@ -188,8 +214,13 @@ Health is visible to operators via a CLI or protected internal endpoint in Stage
 ## 10. Failure behaviour
 
 - **Provider down:** the circuit opens, the last good data is served with its as-of time, and the stale badge appears when the threshold passes. No blanking, and no zero substitution.
-- **Invalid payload:** quarantine. The previously active observation stays active.
-- **Licence suspended or expired:** `licence_enforcement` withholds affected values (`withheld_by_licence`) and the UI shows "Not available".
+- **Invalid payload:** quarantine. The previous head stays the head.
+- **Partial or truncated provider response:** accepted facts are written; the watermark does not advance; nothing is inferred deleted (`DATA_MODEL.md` 13.2).
+- **Licence suspended, expired or revoked:** the next read withholds the affected values (`withheld_by_licence`) with no job involved; the UI shows "Not available". Targets: database immediate, service replicas ≤ 15 s, edge ≤ 5 min (**PENDING owner approval, D10**).
+- **Worker outage:** has no effect on rights enforcement (it lives in the read path). Freshness degrades honestly because `last_verified_at` stops advancing.
+- **Rights state unreadable or stale beyond target:** fail closed with 503 `rights-unavailable`; no rights-governed data is served.
+- **Stale worker / lost lease:** writes are rejected by the fencing check; the job is retried by the current lease holder.
+- **Backup restore:** the service starts only after the `purge_ledger` replay and a startup check (`DATA_MODEL.md` 7.6).
 - **Database unavailable:** the API returns 503 problem+json, and web shows its error state. The CDN may serve stale-if-error for public pages (to be configured at deployment).
 
 ## 11. What changes in the existing codebase (later, after approval)

@@ -1,4 +1,11 @@
-# Stage 2 — data source evaluation (PROPOSED)
+# Stage 2 — data source evaluation (PROPOSED, revision 2)
+
+> **Revision 2 (after Codex's REQUEST CHANGES review of `b2d1777`; see `CODEX_REMEDIATION_REPORT.md`).**
+> - **F01 (BLOCKER):** no executed licence establishes rights for the complete IPO STAT product. Section 9 adds the required **field-by-field rights matrix**, in which every entry is currently *not granted*, and a scope-change record template.
+> - Codex's additional source corrections are reconciled in section 10, with disagreements between Codex's statements and Claude's 2026-11-12 reading shown openly, not overwritten.
+> - Unverified assumptions U1 to U10 were reconciled and extended (U11 to U14) in section 7.2, with a three-way split: **provider claim**, **legally confirmed**, **runtime tested**. Today nothing is in the last two columns.
+> - **Corrected bottom line:** the earlier summary said no vendor documents category-wise subscription. Codex reports that IPO Guru publishes a category/subcategory subscription schema; Claude's reading found the endpoint but no schema (section 10). That is an unresolved discrepancy, not a settled gap.
+> - **An API key does not grant redistribution rights, and a missing licence is never authorisation to access, store or display live data.**
 
 | | |
 | --- | --- |
@@ -38,7 +45,8 @@ Statements about those sites are therefore CLAIMED or UNKNOWN, not VERIFIED.
 
 **Bottom line:**
 1. No official exchange or regulator API for IPO data was found.
-2. No vendor in the material we read documents **category-wise subscription** together with a public-display licence. That gap is the single most important question for vendor calls.
+2. No vendor in the material Claude read documents **category-wise subscription** together with a public-display licence. **Amended in revision 2:** Codex reports that IPO Guru publishes a category/subcategory subscription schema (Claude saw the endpoint only); this is unresolved (section 10), and IPO Guru's own terms conflict. The gap is still the most important question for vendor calls.
+   - **None of these is a licence for IPO STAT's full product**: no executed agreement exists (F01, section 9).
 3. Only two providers publish terms that explicitly permit public display:
    - **CMOTS**, the only one among vendors claiming exchange empanelment ("exhibition on its website", via a template contract);
    - **ipoalerts**, an aggregator: display is permitted, but use must stop on termination.
@@ -255,6 +263,9 @@ V = verified on the provider's page; ? = unknown; ✗ = not offered in documenta
 6. Is category-wise subscription (QIB, NII, bNII, sNII, retail, employee), day-wise and final, available? From what year, for Mainboard and SME?
 7. What are your update latency during bidding, rate limits, history depth, SLA and deprecation notice?
 8. Is there a bulk historical export? What is the price per plan?
+9. **Upstream authority:** which exchange, registrar or filing is each field sourced from, and are you entitled to sublicense it to us? Provide it in writing.
+10. **Field-by-field rights** for the matrix in section 9: per field, may we (a) display publicly, (b) deliver to our own front end, (c) store raw and normalised, (d) derive statistics, (e) cache at an edge, (f) keep backups, (g) keep using stored history after termination? What must we delete, how fast, and may we keep backups until they expire?
+11. Do you permit **internal delivery to our own front end while forbidding API redistribution**, and do you require a stated attribution?
 
 **Exchanges:**
 - Is IPO or primary-market data (issue master, bids by category, basis of allotment, listing day) a licensed product?
@@ -289,23 +300,107 @@ The plan depends on some things we have **verified** and some we are only **assu
 | Chittorgarh and InvestorGain grant no licence without written permission | Their disclaimer pages |
 | KFin restricts reuse without written permission | kfintech.com/terms-of-use |
 
-### 7.2 Unverified assumptions the plan currently relies on
+### 7.2 Unverified assumptions the plan relies on (reconciled in revision 2)
 
-| # | Assumption | Status | Blocks |
-| --- | --- | --- | --- |
-| U1 | At least one vendor will license **category-wise subscription** for public display | **Unverified.** No provider documents it with display rights. | S2-PR-07 at full scope; the subscription comparison rows |
-| U2 | CMOTS's template terms cover a free, public, logged-out website (and any later mobile app), and allow derived statistics | **Unverified.** "Exhibition on its website" is undefined; platforms are left blank in the template. | G3 for CMOTS |
-| U3 | A vendor licence allows **keeping stored history after termination** | **Unverified for CMOTS** (terms silent); **contradicted for ipoalerts** | The historical archive's durability |
-| U4 | CMOTS and Accord are exchange-empanelled vendors | **Claimed on their own sites; not verified with NSE or BSE** (the BSE vendor list returned 403) | Provenance confidence |
-| U5 | NSE's website terms prohibit automated collection | **Unverified** (search snippets only; NSE pages timed out). The plan treats it as true, the conservative reading. | Nothing: we don't collect from exchange sites in any case |
-| U6 | NSE or BSE do not license IPO data as a product | **Unverified** (pages unreachable or 403; the BSE sheet is from 2014) | Whether an exchange licence is an option |
-| U7 | SEBI will grant permission to show offer-document metadata, or facts extracted from offer documents | **Unverified.** Permission must be requested by email. | Offer-document metadata and manual extraction |
-| U8 | Vendor prices fit the project budget | **Unknown.** CMOTS, Accord, Prime Database and the exchanges publish no prices. | SD-08 / G3 |
-| U9 | Derived aggregates (median listing gain and similar) count as permitted "use", not redistribution | **Unverified** for every source | S2-PR-18 to S2-PR-20 |
-| U10 | The ipoalerts and IPO Guru claims of "every IPO" or "since 2012/2019" coverage are accurate | **Marketing claims**, untested | Coverage statements |
+Three evidence levels are tracked separately for each assumption. A provider's own statement is a **claim**; it becomes **legally confirmed** only with an executed contract or written confirmation naming the field, channel and representation; it becomes **runtime tested** only when a bounded, authorised trial has shown the coverage is really delivered. **Today no assumption is legally confirmed or runtime tested.**
+
+| # | Assumption | Provider claim | Legally confirmed | Runtime tested | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| U1 | At least one vendor will license **category-wise subscription** for public display | Possibly: IPO Guru's category/subcategory schema is reported published (Codex); Claude's 2026-11-12 reading found the endpoint but no schema. **Discrepancy, re-verify.** CMOTS and ipoalerts: no. | No | No | S2-PR-07 at full scope; subscription comparison rows |
+| U2 | CMOTS's template covers a free, public, logged-out website (and any later app) and derived statistics | Template says "exhibition on its website"; platforms are a blank placeholder | No | No | G3 for CMOTS |
+| U3 | A vendor licence allows **keeping stored history after termination** | CMOTS silent; **ipoalerts contradicts** (stop using the data on termination) | No | No | Archive durability |
+| U4 | CMOTS and Accord are exchange-empanelled | Their own sites; unverified with NSE/BSE | No | No | Provenance confidence |
+| U5 | NSE's published terms restrict automated collection | **Codex states this as established**; Claude could not load the pages (search snippets only). Treated as true. | n/a | n/a | Nothing: we never collect from exchange sites |
+| U6 | NSE or BSE license IPO data as a product | Unresolved. **Codex: NSE data dissemination needs a suitable agreement and IPO-specific licensed coverage is unresolved; BSE offers licensed data products but IPO-specific fields and terms are unverified.** | No | No | Whether an exchange licence is an option |
+| U7 | SEBI permits showing offer-document metadata or extracted facts | **Codex/SEBI policy: reproduction needs permission and acknowledgement; direct linking is separately permitted; no structured feed established.** Permission not yet requested. | No | n/a | Metadata and manual extraction |
+| U8 | Vendor prices fit the budget | Unknown for CMOTS, Accord, Prime, exchanges | No | n/a | SD-08 / G3 |
+| U9 | Derived aggregates count as permitted use, not redistribution | **ipoalerts: Codex reports published terms permit derived analysis; Claude's reading did not record this; re-verify the clause.** Others unknown. | No | n/a | S2-PR-18 to S2-PR-20 |
+| U10 | "Every IPO" / "since 2012/2019" coverage claims are accurate | Marketing claims | n/a | No | Coverage statements |
+| **U11** | The vendor holds **upstream authority** to sublicense each field to us | Unknown for all | No | n/a | F01, G3 |
+| **U12** | The licence allows **backup copies**, and states what happens to them on termination | Unknown for all | No | n/a | Backup and restore design (`DATA_MODEL.md` 7.6) |
+| **U13** | The provider's **update latency, history depth and SME coverage** match our freshness and history policy | Marketing only | n/a | No | Freshness thresholds, S2-PR-01 |
+| **U14** | The provider's **termination notice and revocation timing** are compatible with our measurable deadlines | Unknown | No | n/a | `DATA_MODEL.md` 7.4 |
 
 ## 8. Pending investigations
 
 - **GitHub "ipotrackr" repository: investigation pending. Not audited.** The owner has not yet supplied the separate investigation prompt for this repository. Nothing in this document set is based on it, and no claim is made about its code, data sources or licensing. It will be evaluated under its own instruction, using the same verified/claimed/unknown discipline. Any data it uses would need its own source-rights check before any reuse.
 - Vendor quote requests and written licence confirmations (track 2.L in `IMPLEMENTATION_PLAN.md`).
 - Re-try NSE and BSE terms pages from a different network or time, without bypassing any block, to move U5 and U6 out of "unverified".
+
+## 9. Field-by-field rights matrix (F01)
+
+**Purpose.** The licence blocker is that no executed agreement establishes rights for the complete product. This section is the document the owner completes, per provider, **before** any real data is imported. It is the human-readable form of the `rights_grant` table (`DATA_MODEL.md` section 7).
+
+**Rule.** An empty cell means **not granted**. A cell is "granted" only when the evidence column names an executed contract or written confirmation and a clause. A provider's marketing or terms page is recorded as `provider_claim`, which the system treats as no right.
+
+### 9.1 Required fields (the product need, from `PRODUCT_REQUIREMENTS.md`)
+
+| Group | Fields |
+| --- | --- |
+| Issue master | name, board (Mainboard/SME), exchanges, price band low/high, final issue price, lot size, issue size and structure (fresh, OFS, post-issue shares), dates (open, close, allotment, refund, credit, listing), lifecycle events |
+| Subscription | category-wise shares offered, shares bid, multiple; day-wise cut-offs; final; per consolidation basis; **Mainboard and SME, historical** |
+| Listing | per exchange open/high/low/close/volume, issue price |
+| Financials | restated revenue, PAT, EPS, net worth, borrowings, with period and basis |
+| Documents | offer-document links and publication dates |
+| GMP | unofficial series (optional) |
+| History | all of the above over the full history window we claim |
+
+### 9.2 Matrix template (one per provider; current state shown for all candidates)
+
+Columns per (provider, field group): **upstream authority**, **field coverage tested?**, then rights for each channel/representation: **public web display**, **internal delivery**, **third-party API**, **export**, **derivation**, **edge cache**, **raw storage**, **normalised storage**, **quarantine excerpt**, **backup**, **retention limit**, **termination effect**, **historical use after termination**, **evidence** (contract or confirmation, clause), **exclusions**.
+
+**Current state (2026-11-13), identical for every candidate:** no executed agreement exists; every grant cell is **NOT GRANTED**; coverage is **untested**. The table records what published materials *claim*, so the owner knows what to ask for:
+
+| Provider | Upstream authority | Fields it claims to carry | Published-terms position (claim only) | Obvious exclusions / conflicts | Evidence level |
+| --- | --- | --- | --- | --- | --- |
+| CMOTS (APIDataFeed) | Unknown; claims exchange empanelment | Issue master, listing-day data, draft prospectus; **no category-wise subscription, no SME flag in listed fields** | Template: "exhibition on its website"; no resale to other vendors; platforms blank in template; silent on post-termination and backups | Subscription, history depth, SME, derivation, retention all unconfirmed | claim |
+| Accord Fintech | Unknown; claims authorised vendor | IPO feed advertised; schema unknown | Unknown | Everything | claim |
+| ipoalerts | "Registrar platforms, broker platforms, issuer filings, public disclosures" (unverified) | Issue master; overall NSE subscription only; GMP add-on | Display on websites/apps, store/cache "as reasonably needed" (claim); **no redistribution; stop using data on termination**; Codex reports derived analysis also permitted | Category-wise subscription absent; historical use after termination contradicted; no legal entity; third-party programmatic redistribution restricted | claim |
+| IPO Guru | Unknown ("market sources") | Issue master; subscription endpoint (schema disputed, section 10); anchors; GMP | **Conflicting**: API page allows paid commercial use with attribution; site terms say personal use only. Restrictive reading applies. | No legal entity; terms conflict unresolved | claim |
+| Upstox IPO API | Broker data | Issue master; overall subscription | Unpublished; tied to a user token | Redistribution unknown | claim |
+| NSE / NSE Data & Analytics | Authoritative (exchange) | Unresolved for IPO | Website terms restrict automated collection; dissemination needs an agreement (Codex) | IPO-specific licensed coverage unresolved | none |
+| BSE | Authoritative (exchange) | Licensed data products exist; IPO fields unverified | Redistribution needs written consent | IPO-specific fields and terms unverified | none |
+| SEBI | Regulator | Offer documents (links, metadata) | Reproduction requires permission and acknowledgement; direct linking permitted; no framing; no structured feed | Facts extracted from documents need permission | none |
+| Prime Database | Specialist publisher | Web access only | Reproduction needs explicit permission | No API | claim |
+
+### 9.3 If a required field cannot be licensed: scope-change record (owner decision, **PENDING**)
+
+A required field that no source can license for public display must not be shown. The change is recorded, not silently dropped. Template (to be recorded in `DECISIONS.md` only when the owner decides):
+
+```text
+Scope change ID:         SC-<n> (PENDING)
+Requirement affected:    e.g. S2-PR-07 category-wise subscription
+Field(s) not licensable: e.g. subscription.* by category, SME, history before <year>
+Evidence of the attempt: providers asked, dates, written responses (or silence)
+Chosen response:         (a) show overall subscription only; (b) show "Not available from an
+                         authorized source"; (c) defer the feature; (d) pursue an exchange licence
+Effect on comparison and aggregates: rows removed or reduced, coverage statement text
+Owner approval reference: (none yet)
+```
+
+The default, until the owner decides, is (b): the product states what it does not have.
+
+### 9.4 What the matrix gates
+
+- **G3 (bounded licensed staging import)** requires the matrix completed and evidenced for **every field the staging import will write** (`IMPLEMENTATION_PLAN.md` section 1).
+- **G4 (historical backfill)** additionally requires rights for historical coverage, retention, derivation and post-termination use.
+- Synthetic engineering is **not** blocked by F01.
+
+## 10. Reconciliation of Codex's source-research corrections (2026-11-13)
+
+Codex's statements below are recorded as supplied by the owner; Claude's 2026-11-12 reading is kept alongside, and disagreements are flagged, not resolved by overwriting.
+
+| Source | Codex correction | Claude's earlier finding | Reconciliation |
+| --- | --- | --- | --- |
+| SEBI | Reproduction requires permission and acknowledgement; direct linking is separately permitted; no structured feed established | Same (website policy; no API/RSS/bulk for offer documents) | **Agree.** Wording tightened in sections 1 and 2.1. |
+| NSE | Published terms restrict automated collection; data dissemination requires a suitable agreement; IPO-specific licensed coverage unresolved | Pages timed out; terms known only from search snippets (CLAIMED) | **Adopt Codex's statement as the operating assumption.** Not independently verified by Claude. U5, U6 updated. |
+| BSE | Offers licensed data products; current IPO-specific fields and terms unverified | 2014 corporate-data sheet had no IPO product; pages 403 | **Compatible.** Both say IPO coverage is unverified. |
+| CMOTS / APIDataFeed | IPO endpoints documented; template licence contemplates website display; a signed product/platform-specific agreement and rights for history and derived statistics are unverified | Same, plus no category-wise subscription listed | **Agree.** |
+| Accord Fintech | IPO feed/API advertised; schema, rights and prices unknown | Same | **Agree.** |
+| ipoalerts | Some commercial display, caching and derived analysis permitted by published terms; third-party programmatic redistribution restricted; termination and long-term historical rights need explicit assessment | Display and store/cache permitted; no redistribution; stop using on termination; the derived-analysis permission was **not recorded** | **Partly new.** Re-verify the derived-analysis clause (U9) before relying on it. Termination point agrees. |
+| IPO Guru | Category/subcategory subscription **schema is published**; API-page commercial-use claims conflict with more restrictive site-wide terms; rights and historical completeness unverified | Subscription endpoint listed (Standard+); **response schema undocumented**; same terms conflict | **Disagreement on the schema.** Re-read the developer API page; until then `U1` is "possibly, unverified", and the bottom line in section 1 is amended accordingly. Terms conflict agrees. |
+
+**Distinguishing claims from rights from tests.** For every provider above: a *provider claim* (marketing or published terms) is not a *legally confirmed right* (executed contract), and neither proves *runtime coverage* (a bounded, authorised trial showing the field really arrives, complete and correct). The three are tracked separately (section 7.2) and the system treats only the second as authorisation.
+
+**Still pending.** The GitHub "ipotrackr" investigation (section 8) remains pending, unaudited, and unused by this revision.
+

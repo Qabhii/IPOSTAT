@@ -1,12 +1,13 @@
-# Stage 2 — product requirements (PROPOSED)
+# Stage 2 — product requirements (PROPOSED, revision 2)
 
 | | |
 | --- | --- |
 | Status | **PROPOSED — planning only.** Nothing here is approved for implementation. |
 | Authority | Owner instruction "IPO STAT — STAGE 2: Real IPO data, historical intelligence and comparison platform" (2026-11-12): architecture, provider research and planning only. |
-| Baseline | Code at `83c66d1` (Codex-approved for owner visual acceptance); HEAD at `d9139df` (documentation only). |
+| Baseline | Code at `83c66d1`: **Codex approved the redesign remediation** (as reported by the owner; the Codex report is not stored in this repository). **Owner visual acceptance is still pending** (SD-02). Stage 1 engineering approval is not the same as formal owner visual acceptance. |
+| Review state | Revision 1 (`b2d1777`) was independently reviewed by Codex: **REQUEST CHANGES** (1 BLOCKER, 12 MAJOR). This is revision 2, the remediation (`CODEX_REMEDIATION_REPORT.md`). It awaits Codex re-review. It is not an approval. |
 | Not authorized | Buying API plans, creating paid resources, importing real datasets, changing existing contracts, connecting a live provider, application code, deployment. |
-| Companion docs | `DATA_SOURCE_EVALUATION.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API_CONTRACTS.md`, `SECURITY_AND_LICENSING.md`, `IMPLEMENTATION_PLAN.md`, `ACCEPTANCE_CRITERIA.md` |
+| Companion docs | `CODEX_REMEDIATION_REPORT.md`, `DATA_SOURCE_EVALUATION.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API_CONTRACTS.md`, `SECURITY_AND_LICENSING.md`, `IMPLEMENTATION_PLAN.md`, `ACCEPTANCE_CRITERIA.md` |
 
 ## 1. Goal
 
@@ -17,8 +18,9 @@ IPO STAT remains information software. It does not give investment advice, proce
 ## 2. Governance context the owner should resolve
 
 1. **Stage numbering conflict.** `docs/TASKS.md` defines Stage 2 (D20, Approval A01) as backend foundation plus identity, authorization and employee-module design. This brief defines Stage 2 as a real-data research and comparison platform with no identity work. The proposal assumes the brief **replaces** the old Stage 2 content and that identity and employee design move to a later stage. That needs an owner decision, recorded in `DECISIONS.md` (proposed SD-01, `IMPLEMENTATION_PLAN.md` section 6).
-2. **Stage 1 has not formally exited.** The premium redesign is Codex-approved for visual acceptance but **not owner-accepted**. Stage 1 UI shells S1-UI-04/05/07/08/09 and the S1-UI-06 evidence pass are unscheduled. The owner should decide whether they are deferred, dropped or completed before Stage 2 implementation (SD-02).
+2. **Stage 1 has not formally exited.** The premium redesign is Codex-approved (`83c66d1`) but **not owner-visually-accepted**. Stage 1 UI shells S1-UI-04/05/07/08/09 and the S1-UI-06 evidence pass are unscheduled. The owner should decide whether they are deferred, dropped or completed before Stage 2 implementation (SD-02).
 3. **Real data needs approvals not yet given.** D05 (source register), D06 (methodologies) and D10 (data governance) are still PROPOSED, and `AGENTS.md` requires owner approval before connecting any financial source. Section 8 lists which requirements depend on which approval.
+4. **No executed licence covers the complete product (F01, BLOCKER).** Until the owner holds executed agreements or written confirmations whose field-level rights cover each required field, channel and representation (`DATA_SOURCE_EVALUATION.md` section 9), **no real data may be accessed, stored or displayed**. This blocks real-data integration and live acceptance. It does **not** block fully synthetic engineering.
 
 ## 3. Users and use cases
 
@@ -39,7 +41,7 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 | ID | Requirement | Pri |
 | --- | --- | --- |
 | S2-PR-01 | A **historical explorer** of Mainboard and SME IPOs, filterable by board, exchange (NSE / BSE / NSE Emerge / BSE SME), listing year, status, sector and issue-size range, with search by name or symbol. The coverage depth (start year) is set by the licensed source (see `DATA_SOURCE_EVALUATION.md`) and is shown on the page; the explorer never implies completeness it doesn't have. | M |
-| S2-PR-02 | **Lifecycle tracking** with the statuses `announced` (offer document filed or date announced), `upcoming` (dates fixed, not yet open), `open`, `closed` (allotment or listing pending), `listed`, and `withdrawn/postponed`. Status is **derived** from dated events and source data, with the derivation rule documented (`DATA_MODEL.md` section 6). | M |
+| S2-PR-02 | **Lifecycle tracking** with **mutually exclusive** statuses `announced`, `upcoming`, `open`, `closed` (with an allotment/listing-progress stage), `postponed`, `withdrawn`, `listed` and `unknown` (uncertain or contradictory data). Status is **derived by folding dated events** under a versioned rule (`status-v2`, `DATA_MODEL.md` section 9). `listed` requires **evidence that trading commenced**, never just a scheduled date. When only a close *date* is known, the status stays `open` through that date and is flagged "transition time not confirmed". | M |
 | S2-PR-03 | Dedicated **upcoming** and **history** views (`/ipos/upcoming`, `/ipos/history`); `/ipos` remains the combined explorer. | M |
 | S2-PR-04 | Tentative or estimated dates (e.g. listing date before allotment) are shown and labelled as **tentative**, separately from confirmed dates. | M |
 
@@ -49,13 +51,13 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 | --- | --- | --- |
 | S2-PR-05 | Issue facts: issuer, board, exchanges, issue type (book-built / fixed price), price band and final issue price, lot size, minimum investment (derived and labelled), and key dates (open, close, allotment, refund, demat credit, listing). | M |
 | S2-PR-06 | Issue structure: fresh issue vs offer for sale (shares and amount), total issue size, category reservations (QIB / NII (bNII, sNII) / retail / employee / shareholder, where applicable), anchor portion, and employee discount where disclosed. | M |
-| S2-PR-07 | **Category-wise subscription**: day-wise where the source provides it, with the final consolidated figure marked as such. Shares offered, shares bid and the multiple are shown, each with its as-of time. | M |
+| S2-PR-07 | **Category-wise subscription**: day-wise where the source provides it, with the final consolidated figure marked as such. Shares offered, shares bid and the multiple are shown, each with its as-of time, **using the category scheme that applied to that IPO's board and date**, with the source's original category labels. **Conditional on licensing (F01):** if no source can license category-wise subscription, the owner records a scope change (`DATA_SOURCE_EVALUATION.md` 9.3) and the page states what it does not have. | M (conditional) |
 | S2-PR-08 | **Unofficial GMP history** only if a source with documented rights is approved, always labelled "Unofficial grey-market premium: not an exchange price, not a prediction". Otherwise the section reads "Not available from an authorized source" (section 7). | S |
 | S2-PR-09 | **Listing outcome**: listing date, exchange, issue price, listing-day open, close, high and low, plus listing gain or loss computed by the documented formula (`DATA_MODEL.md` section 7). | M |
 | S2-PR-10 | **Financial metrics** from the offer document's restated financials (revenue, PAT, EPS, net worth, and RoNW where disclosed), with period, basis (consolidated or standalone) and units stated. Derived ratios (P/E at upper band, market capitalisation at upper band) use the documented calculation. | S |
 | S2-PR-11 | **Official documents**: links to the DRHP, RHP, prospectus, addenda and basis of allotment on the regulator's or exchange's own site, with publication dates. IPO STAT links to the original and does not rehost it unless the licence allows. | M |
 | S2-PR-12 | Every value shows its **source attribution and as-of time** (on hover or inline), with a page-level "Sources and freshness" section. | M |
-| S2-PR-13 | A **revision history** for revised values (price band, dates, subscription corrections) shows previous values and revision times. | S |
+| S2-PR-13 | A **revision history** for revised values (price band, dates, subscription corrections) shows previous values and revision times, **distinguishing observation time, publication time and correction time** (`DATA_MODEL.md` section 3). Historical views answer two questions: what was true at a time, and what was publicly knowable at a time. | S |
 
 ### 4.3 Comparison (`/compare`)
 
@@ -78,8 +80,8 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 
 | ID | Requirement | Pri |
 | --- | --- | --- |
-| S2-PR-21 | The UI and API distinguish, with consistent labels: **confirmed historical result**, **official issue disclosure**, **third-party observation**, **unofficial indicator (GMP)**, **tentative/estimated**, **unavailable**, **not applicable**, **zero (a real reported 0)** and **stale** (section 5). | M |
-| S2-PR-22 | Freshness: each page shows the newest and oldest as-of time of its data. Values past their freshness threshold (`DATA_MODEL.md` section 9) are marked **stale** and never presented as current. | M |
+| S2-PR-21 | The UI and API distinguish, with consistent labels: **confirmed historical result**, **official issue disclosure**, **third-party observation**, **unofficial indicator (GMP)**, **tentative/estimated**, **unavailable**, **not disclosed yet**, **not applicable**, **withheld (not licensed for this display)**, **zero (a real reported 0)**, **not meaningful** and **stale** (section 5). Partial records show each field's own state. | M |
+| S2-PR-22 | Freshness: each page shows the newest and oldest **last-verified** time of its data (not just publication time). Values past their freshness threshold (`DATA_MODEL.md` section 13) are marked **stale** and never presented as current. No fact class is "never stale"; final data is re-verified on a schedule. | M |
 | S2-PR-23 | Reliable error states: when the source or our API is unavailable, the page shows the last good data, labelled with its as-of time, or a clear error. It never shows a blank where a zero might be inferred. | M |
 | S2-PR-24 | When two sources disagree on a value, the shown value follows the documented source precedence, and the conflict is recorded for operators (and optionally shown as "sources differ"). | S |
 
@@ -90,7 +92,11 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 | S2-PR-25 | The existing Stage 1 visual identity (navy/emerald, editorial type), accessibility level (WCAG 2.2 AA as tested in Stage 1) and responsive behaviour are preserved. | M |
 | S2-PR-26 | The existing synthetic regression tests keep passing. Synthetic fixtures remain available for tests and are **never** mixed into real-data views. | M |
 | S2-PR-27 | Provider API keys live only on the server (`SECURITY_AND_LICENSING.md`). | M |
-| S2-PR-28 | Performance targets are set per route class before any benchmark (D09/D19). No 10,000 RPS claim. | S |
+| S2-PR-28 | Performance targets are set per route class before any benchmark (D09/D19). No 10,000 RPS claim. PostgreSQL capacity (including the serialised commit clock) requires benchmarking. | S |
+| S2-PR-29 | **Channel and access boundaries:** the research service is internal; browsers reach only `apps/web`; **no third-party API, bulk export, CSV or data feed**; page-depth and response caps limit scraping (`API_CONTRACTS.md` section 1). | M |
+| S2-PR-30 | **Rights fail closed:** a value is shown only if a usable grant covers its field, channel and representation; revocation takes effect within owner-approved deadlines (proposed: replicas ≤ 15 s, edge ≤ 5 min); withheld values leave no hint of what they were. | M |
+| S2-PR-31 | **Reproducible history:** any historical comparison or statistic can be reproduced from a snapshot descriptor (data cutoff, selection policy, metric registry, as-of rules) unless rights or purge obligations have since removed the data, in which case the result is withheld or reported unavailable, never silently different. | M |
+| S2-PR-32 | **Comparisons and aggregates follow a metric registry** with defined periods, accounting basis, price basis, rounding, undefined-value outcomes, cohorts and coverage denominators (`DATA_MODEL.md` section 12). | M |
 
 ## 5. Value classification (product language)
 
@@ -103,6 +109,9 @@ IDs are `S2-PR-nn`. Priority: **M** = must for the Stage 2 exit, **S** = should,
 | Tentative / estimated | A date or figure the source marks as not final | "Tentative" |
 | Unavailable | We don't have it (not published, or not licensed) | "Not available" |
 | Not applicable | Doesn't apply (e.g. no employee reservation) | "Not applicable" |
+| Not disclosed yet | The issuer has not published it (e.g. final price before pricing) | "Not disclosed yet" |
+| Withheld | We hold it but are not licensed to show it on this channel | "Not available" (no hint of the value) |
+| Not meaningful | Inputs exist but the ratio has no meaning (P/E with EPS ≤ 0) | "Not meaningful" |
 | Zero | A real, reported 0 | "0" (never used for missing) |
 | Stale | Was valid, but is past its freshness threshold | "Last updated 3 days ago" badge |
 
@@ -122,8 +131,9 @@ GMP is unofficial, unregulated grey-market information. It is included **only if
 
 | Requirements | Blocked until |
 | --- | --- |
-| All real-data display (S2-PR-01 to S2-PR-24 with live data) | D05 source register entry approved, the licence executed by the owner, and real-data import approved (gate G3/G4 in `IMPLEMENTATION_PLAN.md`) |
+| All real-data display (S2-PR-01 to S2-PR-24 with live data) | D05 register entry approved, an **executed licence with a completed field-by-field rights matrix**, and the gates G3 (bounded staging import), G4 (historical backfill) and G5 (public launch) in `IMPLEMENTATION_PLAN.md` section 1.1 |
+| Synthetic backend engineering (Phase 2A/2B) | Codex re-review passed, then GA-entry (SD-04 to SD-07, SD-11 to SD-14). **Not blocked by F01.** |
 | S2-PR-08 GMP | A GMP source with documented display rights, plus GMP methodology approval (D06) |
-| S2-PR-10 financials | A source licensed for issuer financials, or a documented manual-extraction process from offer documents (owner decision) |
+| S2-PR-10 financials | A source licensed for issuer financials, or a documented manual-extraction process from offer documents (owner decision, SEBI permission, U7) |
 | S2-PR-18 to S2-PR-20 aggregates | D06 methodology approval for each published statistic |
 | Any public launch | D10, legal review and deployment approval |

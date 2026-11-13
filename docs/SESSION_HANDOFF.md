@@ -1,6 +1,8 @@
 # IPO STAT — Session handoff
 
 > **Superseded in part (2026-11-12, after commit `26a368a`).** Codex's re-review approved `b60b5e6`; the owner accepted Milestone 2 (Approval A04) and authorized the premium UI redesign (Approval A05). The reference image is now in the project at `docs/design/ipo_stat_india_s_ipo_research_platform.png`. Sections 3, 4, 7, 8 and 11 below describe the state *before* those events; `docs/DECISIONS.md` and `docs/TASKS.md` are current. The redesign has since been implemented (commits `1ad1ef1`–`2ca4fc6`), reviewed by Codex (1 MAJOR, 3 MINOR), and remediated; it awaits Codex re-review and is not owner-accepted. Statements below that it is "planned only" or "not started" are historical.
+>
+> **Further update (2026-11-13).** Codex's re-review approved the redesign remediation at `83c66d1` (as reported by the owner; the report is not stored here); owner visual acceptance is still pending. The Stage 2 planning proposal (`b2d1777`, `docs/stage-2/`) was reviewed by Codex with the verdict REQUEST CHANGES (1 BLOCKER, 12 MAJOR); a documentation-only remediation revision is recorded in `docs/stage-2/CODEX_REMEDIATION_REPORT.md` and awaits Codex re-review. Stage 2 implementation is not authorized, and nothing in `docs/stage-2/` is an approval.
 
 Prepared 2026-11-12 (Asia/Kolkata) at the end of a Claude Code session. This file
 summarizes state; it does not record or grant any approval. The authoritative
