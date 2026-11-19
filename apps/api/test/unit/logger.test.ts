@@ -3,7 +3,7 @@
  * message chosen at the call site. The error's own text never reaches logs.
  */
 import { describe, expect, it } from "vitest";
-import { safeError } from "../../src/logging/logger.ts";
+import { LOGGABLE_ERROR_CODES, LOGGABLE_ERROR_TYPES, safeError } from "../../src/logging/logger.ts";
 import { bearer, createTestApp } from "../support/app.ts";
 
 const SECRETS = {
@@ -34,12 +34,28 @@ describe("safeError", () => {
     ["Fastify", "FST_ERR_BAD_URL", true],
     ["Node", "ERR_HTTP_REQUEST_TIMEOUT", true],
     ["system", "ECONNREFUSED", true],
+    ["HTTP parser", "HPE_HEADER_OVERFLOW", true],
     ["free text", "password=leak", false],
     ["lower case", "econnrefused", false],
     ["too long SQLSTATE-like", "570144", false],
+    // F04 correction pass: shaped like a known family, but not on the finite list.
+    ["unknown SQLSTATE-shaped", "99ZZZ", false],
+    ["unknown SQLSTATE-shaped 2", "SECRT", false],
+    ["unknown Fastify-shaped", "FST_ERR_SECRET_VALUE_IN_CODE", false],
+    ["unknown Node-shaped", "ERR_TOKEN_ABC123", false],
+    ["unknown system-shaped", "ESECRET", false],
   ])("code allow-list: %s", (_label, code, kept) => {
     const log = safeError(Object.assign(new Error("x"), { code }));
     expect(log.code === code).toBe(kept);
+  });
+
+  it("uses finite allow-lists, not patterns", () => {
+    expect(LOGGABLE_ERROR_CODES.size).toBeGreaterThan(0);
+    for (const code of LOGGABLE_ERROR_CODES) expect(code).toMatch(/^[A-Z0-9_]+$/);
+    const custom = new Error("x");
+    custom.name = "PasswordLeakError";
+    expect(safeError(custom)).toEqual({ type: "Error" });
+    expect(LOGGABLE_ERROR_TYPES.has("DatabaseError")).toBe(true);
   });
 
   it("does not trust arbitrary error names", () => {
