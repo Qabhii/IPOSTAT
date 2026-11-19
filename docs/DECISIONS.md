@@ -4,7 +4,8 @@ Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`)
 Baseline date: 2026-11-11 (Asia/Kolkata)  
 Product and architecture decisions: **PARTIALLY APPROVED — see Approval A01 below for D12–D21 and the stage reorder; D01 and D05–D11 remain PROPOSED and unapproved**  
 Delivery approvals: Milestone 1 accepted (A02); Milestone 2 authorized (A03) and accepted (A04); premium UI redesign authorized (A05), implemented, independently reviewed by Codex at `2ca4fc6` (1 MAJOR, 3 MINOR, no BLOCKER) and remediated; **Codex re-review approved `83c66d1`** (engineering approval, reported by the owner on 2026-11-13; the Codex report is not stored in this repository); **owner visual acceptance is still pending and no approval for it is recorded** (see `TASKS.md`).  
-Stage 2 planning (`docs/stage-2/`): **PROPOSED only; no Approval record exists**. Codex returned REQUEST CHANGES on `b2d1777` and again on `6a272cc`; the next revision awaits re-review. Decisions SD-01 to SD-17 are PENDING, and none is recorded in this register
+Stage 2 planning (`docs/stage-2/`): **PROPOSED only; no Approval record exists**. Codex returned REQUEST CHANGES on `b2d1777` and again on `6a272cc`; the next revision awaits re-review. Decisions SD-01 to SD-17 are PENDING, and none is recorded in this register, except the partial, 2A.1-only approvals of SD-03, SD-04, SD-05, SD-06 and SD-12 under Approval A06 (2026-11-19).  
+Stage 2A.1 backend foundation: **authorized (A06, 2026-11-19)** as a narrow exception ahead of G0. It covers no IPO domain tables, real data, providers, frontend integration or deployment
 
 ## Status and authority
 
@@ -167,6 +168,39 @@ A05 authorizes the redesign task only. It does not mark the redesign implemented
 1. **Fonts — approved.** Inter and Source Serif 4 via pinned, self-hosted Fontsource packages. These two dependencies are authorized for the redesign, subject to verifying licenses, package compatibility and security before use. Source Serif 4 is for editorial display headlines; Inter is for application UI, financial tables, navigation and body text.
 2. **Governance commit — approved.** The A04/A05 governance updates and the reference image are committed together as one documentation-only commit, separate from application source changes.
 3. **Data contracts — unchanged.** The redesign must not add issue-size or listing-date fields solely to match the reference image. It uses the existing synthetic contracts and fixtures and must not fabricate missing values. Any future data-model extension needs a separately documented decision.
+
+```text
+Approval ID: A06
+Owner instruction/reference: Chat session instruction, "IPO STAT — OWNER APPROVAL A06, Stage 2A.1 Backend Foundation", received 2026-11-19, in response to Claude's readiness assessment and approval request in the same session
+Date and time zone: 2026-11-19, Asia/Kolkata
+Baseline/version: Private repository commit 86d8c44; Stage 2 planning Revision 3 at 43489db; Codex Revision 3 review (docs/reviews/stage-2/revision-3-codex-review.md, verdict REQUEST CHANGES)
+Gate amendment: A narrow, explicit exception to the Stage 2 gate order in docs/stage-2/IMPLEMENTATION_PLAN.md section 1.1. Milestone 2A.1 (backend foundation) is authorized AHEAD of G0 and GA-entry because it implements none of the mechanisms with open Codex findings. SD-15 (gate structure) is amended for this slice only; G0, GA-entry and GB-entry remain required for everything else. This does not approve the Stage 2 architecture.
+Decision IDs and exact scope approved (2A.1 only):
+  - SD-03 (partial): create apps/api as an internal service in the existing pnpm monorepo, strict TypeScript; add database/migrations; extend the D13 module-boundary rules and their test suite
+  - SD-04 (partial): Fastify, Zod and pg with their TypeScript types; the HTTP framework is brought forward from 2B for the health endpoints only
+  - SD-05: PostgreSQL 17, local development only, Option A (Docker-compatible runtime with a compose file), bound to loopback only
+  - SD-06: installation limited to the packages reviewed for this milestone (fastify, zod, pg, @types/pg, plus workspace-existing dev tooling); any other dependency must be reported before it is added
+  - SD-12 (partial): svc-web service-token authentication with timing-safe verification, loopback binding, Origin rejection as a separate (non-authentication) control, /v1/health/live as the only unauthenticated route
+  - Also in scope: environment validation, bounded connection pooling, secure logging with sensitive-field redaction, problem+json error handling, request size and timeout bounds, graceful shutdown, a reviewed migration mechanism, health endpoints, automated tests
+Owner conditions:
+  - Container runtime: check whether Docker or an equivalent is installed; do not install Docker, OrbStack, Homebrew or any system-level software without further approval; if unavailable, complete code and unit tests and report PostgreSQL integration tests as BLOCKED; never substitute mocked PostgreSQL tests for integration evidence
+  - Security: service authentication independently tested; Origin rejection is not an authentication mechanism; timing-safe token comparison; never log credentials, cookies or connection strings; parameterized queries; bounded request sizes and timeouts; development credentials local and uncommitted; API not exposed publicly
+  - Migrations: evaluate established migration libraries before writing a custom runner; if custom, document why and test concurrency, checksums, rollback and failure recovery
+Package installation/local runtime permissions: fastify, zod, pg, @types/pg (exact versions pinned at install and reported); a compose file for PostgreSQL 17 may be written; no system software may be installed
+Excluded actions: IPO domain tables; real IPO data; external financial APIs; production credentials; user authentication; employee modules; privileged administrative endpoints; comparison APIs; frontend integration; Redis or queues; cloud or production deployment; Milestone 2A.2 or any later milestone
+Conditions and next stage gate: small commits; report with exact test results including any BLOCKED integration tests; stop for independent Codex review and owner acceptance. 2A.2 additionally requires the Revision 4 documentation remediation of F03, F05, F06, F07, F10, F11, F12, F13 and N02, a passing Codex re-review, G0 and the remaining GA-entry decisions (SD-07, SD-11, SD-13, SD-14)
+Recorded by: Claude, on explicit owner instruction
+```
+
+**Migration mechanism evaluation under A06** (registry metadata and READMEs read 2026-11-19; nothing installed). The requirement is a strong checksum on applied files, a lock against concurrent runners, one transaction per migration with full rollback on failure, and forward-only operation.
+
+| Option | Checksums | Concurrency lock | Transaction per migration | Added dependencies | Fit |
+| --- | --- | --- | --- | --- | --- |
+| postgrator 8.0.1 | MD5, SQL files only | Not documented | Left to the migration author ("wrap in a transaction") | glob | Missing lock and automatic transactions |
+| node-pg-migrate 9.0.0 | None | Yes (advisory lock) | Yes | glob, jiti, yargs (CLI tooling) | Missing checksum validation; larger dependency surface |
+| Custom plain-SQL runner | SHA-256 | `pg_advisory_lock` | Yes, automatic | None | Meets all four requirements |
+
+Decision: a small custom runner in `apps/api/src/db/migrate.ts`, with concurrency, checksum, rollback and failure-recovery tests as the owner required. Down migrations are deliberately not supported; a correction is a new forward migration.
 
 ## Stage 0 consistency review
 

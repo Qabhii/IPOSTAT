@@ -61,6 +61,14 @@ Proposed Stage 1 exit: all pages render against synthetic fixtures only; no API,
 
 **Stage 2 planning status (2026-11-13).** A separate planning track, *Stage 2: real IPO data, history and comparison*, is documented under `docs/stage-2/`. It is **PROPOSED only and is not recorded as any Approval in `DECISIONS.md`**. Revision 1 (commit `b2d1777`) was independently reviewed by Codex with the verdict **REQUEST CHANGES** (1 BLOCKER on real-data licensing, 12 MAJOR findings, plus source-research corrections). Revision 2 (`6a272cc`) was reviewed again: **REQUEST CHANGES** (F02 and F04 fixed at design level; F01, F03 and F05 to F13 partially fixed; N01 new MAJOR; N02 new MINOR). Revision 3, the documentation-only targeted remediation, is recorded in `docs/stage-2/CODEX_REMEDIATION_REPORT.md` (Part B) and awaits Codex re-review. **No backend code, packages, PostgreSQL runtime, provider connection, API key, real financial data, purchase or deployment has been authorized or created.** The GitHub "ipotrackr" investigation remains pending and unaudited. The owner decisions SD-01 to SD-17 are all PENDING. Whether this track replaces the Stage 2 below is itself an owner decision (SD-01).
 
+**Stage 2A.1 backend foundation (2026-11-19): AUTHORIZED by Approval A06**. This is a narrow exception to the Stage 2 gate order and does not approve the Stage 2 architecture.
+
+| Task | Implementer / reviewer | Scope | Status |
+| --- | --- | --- | --- |
+| S2A1-01 | Claude / Codex | `apps/api` (Fastify, strict TypeScript); environment validation; bounded `pg` pool; redacting logger; problem+json errors; request bounds; service-token auth; `/v1/health/live` and `/v1/health/ready`; graceful shutdown; custom forward-only SQL migration runner; extended boundary rules; PostgreSQL 17 compose file (loopback only); tests | In progress |
+
+Exclusions are those listed under A06 in `DECISIONS.md`: no domain tables, real data, providers, user authentication, admin endpoints, comparison APIs, frontend integration, Redis, queues or deployment. No container runtime is installed on the development machine, so PostgreSQL integration tests are expected to be **BLOCKED** until the owner installs one.
+
 ### Stage 2 — backend engineering and API architecture (proposed)
 
 Scope: backend engineering and API architecture, PostgreSQL and Redis integration, identity/authorization/employee module design, market-data integration planning. This absorbs the prior sequence's Stage 1 (engineering foundation) plus design-level identity/authorization/employee work previously scoped to later stages.
