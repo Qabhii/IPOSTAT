@@ -240,3 +240,163 @@ describe("request logging", () => {
     expect(completed[0]?.route).toBe("/v1/health/ready");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Codex F03: framework-level errors use problem+json and never echo the URL.
+// Codex F06: method-specific public exception; duplicate Authorization.
+// ---------------------------------------------------------------------------
+
+import net from "node:net";
+import type { AddressInfo } from "node:net";
+
+async function listening(t: TestApp): Promise<number> {
+  await t.app.listen({ host: "127.0.0.1", port: 0 });
+  return (t.app.server.address() as AddressInfo).port;
+}
+
+/** Sends raw bytes over a real socket and returns the full raw response. */
+function rawRequest(port: number, request: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(port, "127.0.0.1", () => socket.write(request));
+    let data = "";
+    socket.on("data", (chunk: Buffer) => (data += chunk.toString("utf8")));
+    socket.on("end", () => resolve(data));
+    socket.on("error", reject);
+    setTimeout(() => {
+      socket.destroy();
+      resolve(data);
+    }, 2_000).unref();
+  });
+}
+
+function parseRaw(raw: string) {
+  const [head = "", body = ""] = raw.split("\r\n\r\n");
+  const [statusLine = "", ...headerLines] = head.split("\r\n");
+  const headers: Record<string, string[]> = {};
+  for (const line of headerLines) {
+    const idx = line.indexOf(":");
+    const name = line.slice(0, idx).trim().toLowerCase();
+    (headers[name] ??= []).push(line.slice(idx + 1).trim());
+  }
+  return { status: Number(statusLine.split(" ")[1]), headers, body };
+}
+
+describe("F03: malformed URLs are answered by the application's error contract", () => {
+  it.each([
+    ["undecodable path segment with a query secret", "/v1/health/live/%zz?secret=abc123"],
+    ["truncated UTF-8 escape with a query token", "/%E0%A4%A?token=xyz789"],
+    ["malformed escape in an unknown route", "/v1/does-not-exist/%?password=p4ss"],
+  ])("%s", async (_label, url) => {
+    const res = await app().app.inject({ method: "GET", url });
+    const body = expectProblem(res, 400, "bad-request");
+    expect(body.detail).toBe("The request could not be processed.");
+    for (const fragment of ["secret", "abc123", "token", "xyz789", "password", "p4ss", "%zz", "%E0", "FST_ERR"]) {
+      expect(res.body).not.toContain(fragment);
+    }
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["referrer-policy"]).toBe("no-referrer");
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.body).not.toMatch(/at .*\.(ts|js):\d+/);
+  });
+
+  it("logs the framework error by code only, without the URL", async () => {
+    const t = app();
+    await t.app.inject({ method: "GET", url: "/v1/health/live/%zz?secret=abc123" });
+    expect(t.logs.text).toContain("framework error before routing");
+    expect(t.logs.text).toContain("FST_ERR_BAD_URL");
+    expect(t.logs.text).not.toContain("abc123");
+    expect(t.logs.text).not.toContain("%zz");
+  });
+
+  it("answers requests Node's HTTP parser rejects with a fixed problem+json response", async () => {
+    const t = app();
+    const port = await listening(t);
+    const res = parseRaw(await rawRequest(port, "GARBAGE /v1/health/live?secret=abc123 NOT-HTTP\r\n\r\n"));
+    expect(res.status).toBe(400);
+    expect(res.headers["content-type"]).toEqual(["application/problem+json; charset=utf-8"]);
+    expect(res.headers["x-content-type-options"]).toEqual(["nosniff"]);
+    expect(res.headers["cache-control"]).toEqual(["no-store"]);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.type).toBe(`${PROBLEM_BASE}bad-request`);
+    expect(res.body).not.toContain("abc123");
+    expect(res.body).not.toContain("GARBAGE");
+  });
+});
+
+describe("F06: the public exception is GET-only", () => {
+  it.each(["HEAD", "OPTIONS", "DELETE", "PUT", "PATCH"] as const)(
+    "%s /v1/health/live without credentials is 401",
+    async (method) => {
+      const res = await app().app.inject({ method, url: "/v1/health/live" });
+      expect(res.statusCode).toBe(401);
+    },
+  );
+
+  it("HEAD /v1/health/live with credentials does not reach a handler (no automatic HEAD route)", async () => {
+    const t = app();
+    const res = await t.app.inject({ method: "HEAD", url: "/v1/health/live", headers: bearer(t.token) });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("GET /v1/health/live stays public", async () => {
+    const res = await app().app.inject({ method: "GET", url: "/v1/health/live" });
+    expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("F06: duplicate Authorization headers over a real socket", () => {
+  const request = (port: number, first: string, second: string) =>
+    rawRequest(
+      port,
+      `GET /v1/health/ready HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: ${first}\r\nAuthorization: ${second}\r\nConnection: close\r\n\r\n`,
+    );
+
+  it("rejects valid-then-invalid (Node would otherwise keep the valid first value)", async () => {
+    const t = app();
+    const port = await listening(t);
+    const res = parseRaw(await request(port, `Bearer ${t.token}`, "Bearer wrong"));
+    expect(res.status).toBe(401);
+    expect(JSON.parse(res.body)).toMatchObject({ type: `${PROBLEM_BASE}service-auth-required` });
+  });
+
+  it("rejects invalid-then-valid", async () => {
+    const t = app();
+    const port = await listening(t);
+    expect(parseRaw(await request(port, "Bearer wrong", `Bearer ${t.token}`)).status).toBe(401);
+  });
+
+  it("rejects the same valid token sent twice", async () => {
+    const t = app();
+    const port = await listening(t);
+    expect(parseRaw(await request(port, `Bearer ${t.token}`, `Bearer ${t.token}`)).status).toBe(401);
+  });
+
+  it("still accepts a single valid header over a real socket (database down -> 503)", async () => {
+    const t = app();
+    const port = await listening(t);
+    const res = parseRaw(
+      await rawRequest(
+        port,
+        `GET /v1/health/ready HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${t.token}\r\nConnection: close\r\n\r\n`,
+      ),
+    );
+    expect(res.status).toBe(503);
+  });
+});
+
+describe("F06: the public opt-out itself is method-specific", () => {
+  it("a route marked public on several methods is public for GET only", async () => {
+    const t = app();
+    t.app.route({
+      method: ["GET", "DELETE"],
+      url: "/v1/__test/public-multi",
+      config: { public: true },
+      handler: async () => ({ ok: true }),
+    });
+    expect((await t.app.inject({ method: "GET", url: "/v1/__test/public-multi" })).statusCode).toBe(200);
+    const del = await t.app.inject({ method: "DELETE", url: "/v1/__test/public-multi" });
+    expectProblem(del, 401, "service-auth-required");
+    const delAuthed = await t.app.inject({ method: "DELETE", url: "/v1/__test/public-multi", headers: bearer(t.token) });
+    expect(delAuthed.statusCode).toBe(200);
+  });
+});

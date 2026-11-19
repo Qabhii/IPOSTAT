@@ -45,6 +45,23 @@ export class ServiceAuthenticator {
    * digests and compared with crypto.timingSafeEqual, so neither the token's
    * length nor the position of the first differing byte affects timing.
    */
+  /**
+   * Verifies the Authorization header(s) from Node's raw header list
+   * (`[name, value, name, value, ...]`), where every occurrence is preserved.
+   * request.headers is not used: Node discards all but the first repeated
+   * Authorization header there, so a duplicate would go unnoticed (Codex F06).
+   * Zero headers is "missing"; two or more is "malformed".
+   */
+  verifyRawHeaders(rawHeaders: readonly string[]): AuthResult {
+    const values: string[] = [];
+    for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
+      if (rawHeaders[i]!.toLowerCase() === "authorization") values.push(rawHeaders[i + 1]!);
+    }
+    if (values.length === 0) return { ok: false, reason: "missing" };
+    if (values.length > 1) return { ok: false, reason: "malformed" };
+    return this.verify(values[0]);
+  }
+
   verify(header: string | string[] | undefined): AuthResult {
     if (header === undefined || header === "") return { ok: false, reason: "missing" };
     // Repeated Authorization headers are ambiguous: refuse rather than choose.

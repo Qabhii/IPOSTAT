@@ -7,14 +7,23 @@
  *   3. announces a body?        -> 413 payload-too-large
  *   4. has an Origin header?    -> 403 origin-not-allowed   (browser guard, not auth)
  *   5. service authentication   -> 401 service-auth-required (skipped only for
- *                                  routes explicitly marked `public: true`)
+ *                                  GET on routes explicitly marked `public: true`)
  *   6. route handler / 404 not-found
  * Default deny: a route is authenticated unless it opts out, and unknown
  * routes are authenticated too, so unauthenticated callers learn nothing
- * about which routes exist.
+ * about which routes exist. The opt-out covers GET only; Fastify's automatic
+ * HEAD routes are disabled so no other method inherits it (Codex F06).
+ *
+ * Errors raised before routing (Codex F03) use the same fixed problem+json
+ * bodies and security headers:
+ *   - frameworkErrors: malformed URLs (FST_ERR_BAD_URL) and similar router
+ *     errors -> 400 bad-request, never echoing the URL or query string;
+ *   - clientErrorHandler: requests Node's HTTP parser rejects -> 400
+ *     bad-request written directly to the socket.
  */
 import { randomUUID } from "node:crypto";
-import Fastify, { LogController, type FastifyError, type FastifyInstance } from "fastify";
+import type { Socket } from "node:net";
+import Fastify, { LogController, type FastifyError, type FastifyInstance, type FastifyReply } from "fastify";
 import type pg from "pg";
 import { buildLoggerOptions, safeError, type LogSink } from "./logging/logger.ts";
 import { assertNoBody, assertNoOrigin, assertUrlLength } from "./http/guards.ts";
@@ -49,10 +58,44 @@ export interface AppHandle {
 
 const LOGGED_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
+/** Sent on every response, including framework and parser errors. */
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "cache-control": "no-store",
+};
+
+function sendProblem(reply: FastifyReply, slug: ProblemSlug, requestId: string) {
+  return reply
+    .code(problemBody(slug, requestId).status)
+    .headers(SECURITY_HEADERS)
+    .type(PROBLEM_CONTENT_TYPE)
+    .send(problemBody(slug, requestId));
+}
+
+/**
+ * Answers a request Node's HTTP parser rejected. There is no Fastify request
+ * or reply, so a fixed response is written to the socket. It contains no
+ * part of the request.
+ */
+function writeClientError(socket: Socket): void {
+  const body = JSON.stringify(problemBody("bad-request", randomUUID()));
+  const head = [
+    "HTTP/1.1 400 Bad Request",
+    `Content-Type: ${PROBLEM_CONTENT_TYPE}`,
+    `Content-Length: ${Buffer.byteLength(body)}`,
+    ...Object.entries(SECURITY_HEADERS).map(([k, v]) => `${k}: ${v}`),
+    "Connection: close",
+  ].join("\r\n");
+  socket.end(`${head}\r\n\r\n${body}`);
+}
+
 export function buildApp(options: AppOptions): AppHandle {
   let shuttingDown = false;
 
-  const app = Fastify({
+  // The frameworkErrors and clientErrorHandler callbacks below refer to `app`;
+  // they only run while serving, after construction has completed.
+  const app: FastifyInstance = Fastify({
     logger: buildLoggerOptions({
       level: options.logLevel,
       ...(options.logStream ? { stream: options.logStream } : {}),
@@ -71,6 +114,24 @@ export function buildApp(options: AppOptions): AppHandle {
     routerOptions: { maxParamLength: 100 },
     return503OnClosing: false,
     forceCloseConnections: "idle",
+    // A public GET must not make HEAD public as well (F06).
+    exposeHeadRoutes: false,
+    // Router errors such as an undecodable URL; Fastify's default reply
+    // echoes the whole URL, query string included (F03).
+    frameworkErrors: (error, request, reply) => {
+      app.log.warn({ error: safeError(error) }, "framework error before routing");
+      void sendProblem(reply, "bad-request", String(request.id));
+    },
+    // Requests Node's HTTP parser rejects (malformed request line, oversized
+    // headers, header timeout). Fastify's default reply is not problem+json.
+    clientErrorHandler: (error, socket) => {
+      app.log.warn({ error: safeError(error) }, "client error before parsing");
+      if (error.code === "ECONNRESET" || !socket.writable) {
+        socket.destroy();
+        return;
+      }
+      writeClientError(socket);
+    },
   });
 
   app.addHook("onRequest", async (request) => {
@@ -78,17 +139,21 @@ export function buildApp(options: AppOptions): AppHandle {
     assertUrlLength(request);
     assertNoBody(request);
     assertNoOrigin(request);
-    if (request.routeOptions.config.public === true && !request.is404) return;
-    const result = options.authenticator.verify(request.headers.authorization);
-    // Missing, malformed and wrong credentials get the identical response.
+    // The opt-out is method-specific: only GET on a route marked public.
+    if (request.method === "GET" && request.routeOptions.config.public === true && !request.is404) return;
+    // Authenticate from the RAW header list: Node keeps only the first of
+    // repeated Authorization headers in request.headers, which would hide a
+    // duplicate (F06).
+    const result = options.authenticator.verifyRawHeaders(request.raw.rawHeaders);
+    // Missing, malformed, duplicated and wrong credentials get the identical response.
     if (!result.ok) throw new HttpProblem("service-auth-required");
     request.serviceIdentity = result.identity;
   });
 
   app.addHook("onSend", async (_request, reply, payload) => {
-    reply.header("x-content-type-options", "nosniff");
-    reply.header("referrer-policy", "no-referrer");
-    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      if (name !== "cache-control" || !reply.hasHeader(name)) reply.header(name, value);
+    }
     // The service never sends CORS headers (contract section 1).
     for (const name of Object.keys(reply.getHeaders())) {
       if (name.toLowerCase().startsWith("access-control-")) reply.removeHeader(name);

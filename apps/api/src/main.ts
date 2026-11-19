@@ -58,6 +58,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(`Startup failed: ${safeError(err).message}\n`);
+  // Fixed text plus allow-listed type/code only; never the error's own message (F04).
+  process.stderr.write(`Startup failed: ${JSON.stringify(safeError(err))}\n`);
   process.exit(1);
 });

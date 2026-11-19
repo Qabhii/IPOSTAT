@@ -64,3 +64,25 @@ describe("ServiceAuthenticator.verify", () => {
     expect(Object.values(auth).some((v) => v === TOKEN)).toBe(false);
   });
 });
+
+describe("ServiceAuthenticator.verifyRawHeaders (F06)", () => {
+  const auth = new ServiceAuthenticator(TOKEN);
+
+  it("accepts exactly one valid header, any name case", () => {
+    expect(auth.verifyRawHeaders(["Host", "x", "authorization", `Bearer ${TOKEN}`]).ok).toBe(true);
+    expect(auth.verifyRawHeaders(["AUTHORIZATION", `Bearer ${TOKEN}`]).ok).toBe(true);
+  });
+
+  it("treats no header as missing", () => {
+    expect(auth.verifyRawHeaders(["Host", "x"])).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it.each([
+    ["valid then invalid", [`Bearer ${TOKEN}`, "Bearer nope"]],
+    ["invalid then valid", ["Bearer nope", `Bearer ${TOKEN}`]],
+    ["valid twice", [`Bearer ${TOKEN}`, `Bearer ${TOKEN}`]],
+  ])("rejects duplicates: %s", (_label, values) => {
+    const raw = values.flatMap((v, i) => [i === 0 ? "Authorization" : "authorization", v]);
+    expect(auth.verifyRawHeaders(raw)).toEqual({ ok: false, reason: "malformed" });
+  });
+});
