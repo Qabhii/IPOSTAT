@@ -34,6 +34,7 @@ const require = createRequire(import.meta.url);
 const CONTRACTS_SRC = path.join(ROOT, "packages/contracts/src");
 const UI_SRC = path.join(ROOT, "packages/ui/src");
 const WEB_SRC = path.join(ROOT, "apps/web/src");
+const API_SRC = path.join(ROOT, "apps/api/src");
 
 let failures = 0;
 let passed = 0;
@@ -186,6 +187,71 @@ const realConfigCases = [
     content: `export * from "../../../apps/web/src/components/NavBar";\n`,
     cwd: path.join(ROOT, "packages/ui"),
     expectViolation: true,
+  },
+  // Stage 2A.1 (Approval A06): the internal research service is isolated.
+  {
+    name: "api -> ui is rejected (child process, cwd=root)",
+    fixtureDir: API_SRC,
+    fileName: "__tmp_bndry_api_ui.ts",
+    content: `import { Button } from "../../../packages/ui/src/Button";\nexport const x = Button;\n`,
+    cwd: ROOT,
+    expectViolation: true,
+  },
+  {
+    name: "api -> ui is rejected (child process, cwd=apps/api)",
+    fixtureDir: API_SRC,
+    fileName: "__tmp_bndry_api_ui2.ts",
+    content: `import { Button } from "../../../packages/ui/src/Button";\nexport const x = Button;\n`,
+    cwd: path.join(ROOT, "apps/api"),
+    expectViolation: true,
+  },
+  {
+    name: "api -> web is rejected (child process, cwd=apps/api)",
+    fixtureDir: API_SRC,
+    fileName: "__tmp_bndry_api_web.ts",
+    content: `export * from "../../web/src/components/NavBar";\n`,
+    cwd: path.join(ROOT, "apps/api"),
+    expectViolation: true,
+  },
+  {
+    name: "api -> contracts is rejected (child process, cwd=apps/api)",
+    fixtureDir: API_SRC,
+    fileName: "__tmp_bndry_api_contracts.ts",
+    content: `import { SYNTHETIC_IPOS } from "../../../packages/contracts/src/fixtures";\nexport const x = SYNTHETIC_IPOS;\n`,
+    cwd: path.join(ROOT, "apps/api"),
+    expectViolation: true,
+  },
+  {
+    name: "web -> api is rejected (child process, cwd=apps/web)",
+    fixtureDir: WEB_SRC,
+    fileName: "__tmp_bndry_web_api.ts",
+    content: `import { buildApp } from "../../api/src/app";\nexport const x = buildApp;\n`,
+    cwd: path.join(ROOT, "apps/web"),
+    expectViolation: true,
+  },
+  {
+    name: "web -> api via dynamic import() is rejected (child process, cwd=root)",
+    fixtureDir: WEB_SRC,
+    fileName: "__tmp_bndry_web_api_dyn.ts",
+    content: `export async function load() {\n  return import("../../api/src/app");\n}\n`,
+    cwd: ROOT,
+    expectViolation: true,
+  },
+  {
+    name: "api -> api (internal import) is allowed (child process, cwd=apps/api)",
+    fixtureDir: API_SRC,
+    fileName: "__tmp_bndry_api_ok.ts",
+    content: `import { scrubSecrets } from "./logging/logger";\nexport const x = scrubSecrets;\n`,
+    cwd: path.join(ROOT, "apps/api"),
+    expectViolation: false,
+  },
+  {
+    name: "web -> contracts is still allowed after the app split (child process, cwd=apps/web)",
+    fixtureDir: WEB_SRC,
+    fileName: "__tmp_bndry_web_contracts_ok.ts",
+    content: `import { SYNTHETIC_IPOS } from "@ipo-stat/contracts";\nexport const x = SYNTHETIC_IPOS;\n`,
+    cwd: path.join(ROOT, "apps/web"),
+    expectViolation: false,
   },
 ];
 
