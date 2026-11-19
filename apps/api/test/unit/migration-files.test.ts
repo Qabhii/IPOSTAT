@@ -8,9 +8,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { pgClientConfig } from "../../src/db/connection.ts";
 import {
+  applyMigrationFiles,
   checksumOf,
   DEFAULT_MIGRATION_BUDGET,
+  sessionTimeoutsFor,
   defaultMigrationsDirectory,
   loadMigrations,
   migrate,
@@ -146,5 +149,78 @@ describe("migration time budget (F05)", () => {
     );
     expect(err).toBeInstanceOf(Error);
     expect(String((err as Error).message)).not.toContain("synthetic-secret-pw");
+  });
+});
+
+describe("F05 correction pass: per-statement versus whole-file timeouts", () => {
+  it("derives the session limits from one budget", () => {
+    const t = sessionTimeoutsFor(validateBudget());
+    expect(t).toEqual({
+      connectTimeoutMs: 5_000,
+      statementTimeoutMs: 60_000, // each statement
+      transactionTimeoutMs: 120_000, // the whole migration transaction
+      lockTimeoutMs: 10_000,
+      idleInTransactionTimeoutMs: 125_000,
+      queryTimeoutMs: 125_000, // the whole file is one message: above the whole-file limit
+    });
+    expect(t.queryTimeoutMs).toBeGreaterThan(t.transactionTimeoutMs);
+    expect(t.transactionTimeoutMs).toBeGreaterThanOrEqual(t.statementTimeoutMs);
+  });
+
+  it("rejects a per-statement limit above the whole-file limit", () => {
+    expect(() => validateBudget({ statementTimeoutMs: 90_000, migrationTimeoutMs: 60_000 })).toThrow(
+      /statementTimeoutMs must not exceed migrationTimeoutMs/,
+    );
+  });
+
+  it("accepts equal per-statement and whole-file limits", () => {
+    expect(validateBudget({ statementTimeoutMs: 60_000, migrationTimeoutMs: 60_000 }).migrationTimeoutMs).toBe(60_000);
+  });
+
+  it("puts transaction_timeout and the client backstop into the real driver config", () => {
+    const config = pgClientConfig(
+      { host: "127.0.0.1", port: 1, user: "u", password: "p", database: "d" },
+      sessionTimeoutsFor(validateBudget({ statementTimeoutMs: 1_000, lockTimeoutMs: 500, migrationTimeoutMs: 3_000 })),
+      "x",
+    );
+    expect(config.options).toContain("-c transaction_timeout=3000");
+    expect(config.options).toContain("-c statement_timeout=1000");
+    expect(config.query_timeout).toBe(8_000);
+  });
+});
+
+describe("applyMigrationFiles refuses bad input before connecting", () => {
+  const unreachable = { host: "127.0.0.1", port: 1, user: "u", password: "p", database: "d" };
+  const file = (version: number, sql: string) => ({
+    version,
+    name: `m${version}`,
+    fileName: `${String(version).padStart(4, "0")}_m${version}.sql`,
+    checksum: checksumOf(sql),
+    sql,
+  });
+
+  it("runs static validation by default (COMMIT and standard_conforming_strings)", async () => {
+    await expect(applyMigrationFiles(unreachable, [file(1, "SELECT 1; COMMIT;")])).rejects.toThrow(/\(COMMIT\)/);
+    await expect(
+      applyMigrationFiles(unreachable, [file(1, "SET standard_conforming_strings = off;")]),
+    ).rejects.toThrow(/mentions standard_conforming_strings/);
+  });
+
+  it("refuses a file whose checksum does not match its SQL", async () => {
+    await expect(
+      applyMigrationFiles(unreachable, [{ ...file(1, "SELECT 1;"), sql: "SELECT 2;" }]),
+    ).rejects.toThrow(/does not match its SQL/);
+  });
+
+  it("refuses non-contiguous versions", async () => {
+    await expect(applyMigrationFiles(unreachable, [file(2, "SELECT 1;")])).rejects.toThrow(/contiguous/);
+  });
+
+  it("reports an unreachable server as a MigrationError without connection details", async () => {
+    const err = await applyMigrationFiles({ ...unreachable, password: "synthetic-secret-pw" }, [file(1, "SELECT 1;")], {
+      budget: { connectTimeoutMs: 500 },
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toBe("Could not open the migration session");
   });
 });

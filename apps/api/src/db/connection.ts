@@ -14,15 +14,43 @@
  * - The driver never receives a connection string. Its config is built field
  *   by field from the parsed result, with every behaviour-changing option set
  *   to a non-empty value so no PG* environment variable can override it.
- * - The PG* variables the driver would still read (PGBINARY, PGREPLICATION)
- *   are refused at startup (env.ts).
+ * - PG* variables the driver reads for options that cannot be pinned to a
+ *   non-empty value (PGBINARY, PGREPLICATION, PGSSLNEGOTIATION) are refused.
+ *   The refusal lives in pgClientConfig(), the single function every API pool,
+ *   migration session and test client goes through, so it applies
+ *   consistently (Codex F01, correction pass). env.ts repeats the check only
+ *   to report it at startup together with other configuration problems.
+ *
+ * Every remaining driver read of process.env in pg 8.23.1 is neutralised:
+ *   user/database/port/host/password/options/client_encoding/application_name
+ *     -> always set to non-empty values here;
+ *   PGSSLMODE -> ignored because `ssl` is explicitly false;
+ *   PGCONNECT_TIMEOUT -> ignored because connectionTimeoutMillis is set.
+ *
+ * Every session also starts with standard_conforming_strings=on (Codex F02):
+ * the migration lexer's string rules are only valid with that setting.
  */
 import type pg from "pg";
 
 export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "::1", "localhost"]);
 
 /** PG* environment variables that would still alter the driver's behaviour. */
-export const FORBIDDEN_PG_ENV = ["PGBINARY", "PGREPLICATION"] as const;
+export const FORBIDDEN_PG_ENV = ["PGBINARY", "PGREPLICATION", "PGSSLNEGOTIATION"] as const;
+
+export class UnsafePgEnvironmentError extends Error {
+  readonly variables: readonly string[];
+
+  constructor(variables: readonly string[]) {
+    super(`Refusing to connect: ${variables.join(", ")} must not be set; they would override validated database settings`);
+    this.name = "UnsafePgEnvironmentError";
+    this.variables = variables;
+  }
+}
+
+/** Names of forbidden PG* variables present in `env` (values are never read out). */
+export function forbiddenPgEnv(env: Readonly<Record<string, string | undefined>>): string[] {
+  return FORBIDDEN_PG_ENV.filter((name) => env[name] !== undefined);
+}
 
 export interface PgConnection {
   host: string;
@@ -37,7 +65,16 @@ export interface PgTimeouts {
   statementTimeoutMs: number;
   lockTimeoutMs: number;
   idleInTransactionTimeoutMs: number;
-  /** Client-side backstop; must exceed the server-side statement timeout. */
+  /**
+   * Optional server-side limit on a whole transaction (PostgreSQL 17
+   * `transaction_timeout`; exceeding it terminates the session). Used by the
+   * migration runner for the whole-file budget (Codex F05).
+   */
+  transactionTimeoutMs?: number;
+  /**
+   * Client-side backstop for one query message; must exceed every server-side
+   * limit that can apply to that message, so the server always acts first.
+   */
   queryTimeoutMs: number;
 }
 
@@ -94,24 +131,43 @@ export function parsePostgresUrl(
   return { ok: true, value: { host, port, user, password, database } };
 }
 
-/** Builds the session `options` string carrying our timeouts as startup parameters. */
-function sessionOptions(t: PgTimeouts): string {
-  return [
+/**
+ * Startup parameters for every session. Startup-packet settings take
+ * precedence over ALTER DATABASE / ALTER ROLE defaults, so a database-level
+ * `standard_conforming_strings = off` cannot apply to our sessions.
+ */
+export function sessionOptions(t: PgTimeouts): string {
+  const options = [
+    "-c standard_conforming_strings=on",
     `-c statement_timeout=${t.statementTimeoutMs}`,
     `-c lock_timeout=${t.lockTimeoutMs}`,
     `-c idle_in_transaction_session_timeout=${t.idleInTransactionTimeoutMs}`,
-  ].join(" ");
+  ];
+  if (t.transactionTimeoutMs !== undefined) options.push(`-c transaction_timeout=${t.transactionTimeoutMs}`);
+  return options.join(" ");
 }
 
 /**
  * Driver configuration from validated fields only. No connectionString.
  * `options`, `client_encoding` and `ssl` are set explicitly (non-empty) so
  * PGOPTIONS, PGCLIENTENCODING and PGSSLMODE cannot change them. TLS is off:
- * connections are loopback-only.
+ * connections are loopback-only. Throws UnsafePgEnvironmentError when a PG*
+ * variable that cannot be neutralised is set in `env` (default process.env).
  */
-export function pgClientConfig(conn: PgConnection, t: PgTimeouts, applicationName: string): pg.ClientConfig {
-  if (!(t.queryTimeoutMs > t.statementTimeoutMs)) {
-    throw new Error("queryTimeoutMs must exceed statementTimeoutMs so the server-side timeout fires first");
+export function pgClientConfig(
+  conn: PgConnection,
+  t: PgTimeouts,
+  applicationName: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): pg.ClientConfig {
+  const unsafe = forbiddenPgEnv(env);
+  if (unsafe.length > 0) throw new UnsafePgEnvironmentError(unsafe);
+  const serverLimit = Math.max(t.statementTimeoutMs, t.transactionTimeoutMs ?? 0);
+  if (!(t.queryTimeoutMs > serverLimit)) {
+    throw new Error("queryTimeoutMs must exceed every server-side timeout so the server always acts first");
+  }
+  if (t.transactionTimeoutMs !== undefined && t.transactionTimeoutMs < t.statementTimeoutMs) {
+    throw new Error("transactionTimeoutMs must not be less than statementTimeoutMs");
   }
   return {
     host: conn.host,

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { SqlLexError, topLevelStatements, transactionControlKeyword } from "../../src/db/sql-lexer.ts";
-import { assertNoTransactionControl, MigrationError } from "../../src/db/migrate.ts";
+import { assertNoTransactionControl, MigrationError, validateMigrationSql } from "../../src/db/migrate.ts";
 
 function rejects(sql: string): string | undefined {
   try {
@@ -114,5 +114,61 @@ describe("topLevelStatements", () => {
     expect(transactionControlKeyword(["START"])).toBeUndefined();
     expect(transactionControlKeyword(["PREPARE", "Q"])).toBeUndefined();
     expect(transactionControlKeyword(["CREATE", "TABLE"])).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// F02 correction pass: adversarial inputs around string semantics.
+// The lexer assumes standard_conforming_strings=on; the runner forces it on,
+// verifies it, and rejects any file that mentions it.
+// ---------------------------------------------------------------------------
+
+describe("F02: files may not touch standard_conforming_strings", () => {
+  it.each([
+    ["SET", "SET standard_conforming_strings = off; SELECT 1;"],
+    ["SET LOCAL", "SET LOCAL standard_conforming_strings TO off; SELECT 1;"],
+    ["SET SESSION mixed case", "set session STANDARD_CONFORMING_STRINGS = 'off';"],
+    ["RESET", "RESET standard_conforming_strings;"],
+    ["set_config in a string argument", "SELECT set_config('standard_conforming_strings', 'off', false);"],
+    ["ALTER DATABASE", "ALTER DATABASE ipostat SET standard_conforming_strings = off;"],
+    ["ALTER ROLE", "ALTER ROLE CURRENT_USER SET standard_conforming_strings = off;"],
+    ["inside a DO body", "DO $$ BEGIN EXECUTE 'SET standard_conforming_strings = off'; END $$;"],
+    ["in a comment", "-- standard_conforming_strings is on\nSELECT 1;"],
+    [
+      "the classic quote-parity attack",
+      "SET standard_conforming_strings = off; SELECT 'a\\' , ' ; COMMIT; SELECT ' ';",
+    ],
+  ])("%s", (_label, sql) => {
+    expect(() => validateMigrationSql("0001_t.sql", sql)).toThrow(/mentions standard_conforming_strings/);
+  });
+});
+
+describe("F02: backslash handling under standard_conforming_strings=on", () => {
+  it.each([
+    // In a standard string a backslash is an ordinary character, so the
+    // string ends at the next quote and COMMIT is top-level.
+    ["backslash before the closing quote", "SELECT 'a\\'; COMMIT;"],
+    ["backslash-quote then statement", "SELECT 'x\\' ; COMMIT; --'"],
+    // In an E-string, \\ is one backslash, so the quote after it closes.
+    ["E-string ending in an escaped backslash", "SELECT E'\\\\'; COMMIT;"],
+    ["lower-case e prefix", "SELECT e'\\\\'; COMMIT;"],
+    ["E-string with escaped quote then real close", "SELECT E'\\''; COMMIT;"],
+    ["U&-string is a standard string", "SELECT U&'\\0041\\'; COMMIT;"],
+  ])("finds the top-level COMMIT: %s", (_label, sql) => {
+    expect(rejects(sql)).toContain("(COMMIT)");
+  });
+
+  it.each([
+    ["E-string whose escaped quote keeps COMMIT inside", "SELECT E'\\'; COMMIT; '; SELECT 1;"],
+    ["identifier ending in e is not an E prefix", 'SELECT "tablee"; SELECT 1;'],
+  ])("keeps string contents inside the string: %s", (_label, sql) => {
+    expect(rejects(sql)).toBeUndefined();
+  });
+
+  it("does not treat a word ending in E as an escape-string prefix", () => {
+    // `same'...'` is invalid SQL either way; the lexer must not switch to
+    // backslash escapes because the preceding word ends in "e".
+    expect(() => topLevelStatements("SELECT same'\\'; COMMIT;")).not.toThrow();
+    expect(transactionControlKeyword(topLevelStatements("SELECT same'\\'; COMMIT;")[1]!.keywords)).toBe("COMMIT");
   });
 });

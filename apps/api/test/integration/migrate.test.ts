@@ -10,9 +10,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MIGRATION_LOCK_KEY,
   MigrationError,
+  applyMigrationFiles,
+  checksumOf,
   defaultMigrationsDirectory,
+  loadMigrations,
   migrate,
   type MigrateOptions,
+  type MigrationFile,
 } from "../../src/db/migrate.ts";
 import { copyOfMigrations, createTempDatabase, onDatabase, type TempDatabase } from "./support.ts";
 
@@ -157,7 +161,7 @@ describe("migrate (real PostgreSQL 17)", () => {
       path.join(dir, "0002_slow.sql"),
       "CREATE TABLE ipostat_meta.slow (id int);\nSELECT pg_sleep(3);\n",
     );
-    const err = await run(dir, { budget: { statementTimeoutMs: 500, lockTimeoutMs: 200, clientMarginMs: 1_000 } }).catch(
+    const err = await run(dir, { budget: { statementTimeoutMs: 500, lockTimeoutMs: 200, migrationTimeoutMs: 5_000, clientMarginMs: 1_000 } }).catch(
       (e: unknown) => e,
     );
     expect(err).toBeInstanceOf(MigrationError);
@@ -238,5 +242,98 @@ describe("migrate (real PostgreSQL 17)", () => {
     expect(await lockIsFree()).toBe(true);
     await writeFile(path.join(dir, "0002_killed.sql"), "CREATE TABLE ipostat_meta.killed (id int);\n");
     expect((await run(dir)).applied).toEqual([{ version: 2, name: "killed" }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Correction pass: adversarial transaction tests (F02) and timeout semantics
+// (F05). Files below bypass static validation through the documented test
+// seam, to prove the SERVER-SIDE guards hold on their own.
+// ---------------------------------------------------------------------------
+
+async function withExtra(sql: string): Promise<MigrationFile[]> {
+  const repo = await loadMigrations(defaultMigrationsDirectory());
+  const version = repo.length + 1;
+  return [
+    ...repo,
+    {
+      version,
+      name: "adversarial",
+      fileName: `${String(version).padStart(4, "0")}_adversarial.sql`,
+      checksum: checksumOf(sql),
+      sql,
+    },
+  ];
+}
+
+function applyUnchecked(files: MigrationFile[], options: MigrateOptions = {}) {
+  return applyMigrationFiles(db.connection, files, { ...options, staticValidation: false });
+}
+
+describe("F02 adversarial: server-side guards without static validation (real PostgreSQL 17)", () => {
+  it.each([
+    ["COMMIT mid-file", "CREATE TABLE ipostat_meta.adv_a (id int); COMMIT; CREATE TABLE ipostat_meta.adv_b (id int);"],
+    ["ROLLBACK mid-file", "CREATE TABLE ipostat_meta.adv_a (id int); ROLLBACK; CREATE TABLE ipostat_meta.adv_b (id int);"],
+    ["COMMIT then BEGIN", "CREATE TABLE ipostat_meta.adv_a (id int); COMMIT; BEGIN; CREATE TABLE ipostat_meta.adv_b (id int);"],
+  ])("%s is detected and the migration is not recorded", async (_label, sql) => {
+    const err = await applyUnchecked(await withExtra(sql)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toContain("ended the runner's transaction");
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await lockIsFree()).toBe(true);
+  });
+
+  it("a dynamically built set_config turning standard_conforming_strings off is detected and rolled back", async () => {
+    const sql =
+      "CREATE TABLE ipostat_meta.adv_scs (id int);\n" +
+      "SELECT set_config(concat('standard_conforming', '_strings'), 'off', false);\n";
+    const err = await applyUnchecked(await withExtra(sql)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toContain("changed standard_conforming_strings");
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await tableExists("ipostat_meta.adv_scs")).toBe(false);
+  });
+
+  it("a database-level default of off does not reach the migration session", async () => {
+    await onDatabase(db, (c) =>
+      // eslint-disable-next-line no-restricted-syntax -- identifier from fixed prefix + hex, escaped
+      c.query(`ALTER DATABASE ${c.escapeIdentifier(db.name)} SET standard_conforming_strings = off`),
+    );
+    const sql = "CREATE TABLE ipostat_meta.scs_seen AS SELECT current_setting('standard_conforming_strings') AS v;";
+    await applyUnchecked(await withExtra(sql));
+    const seen = await onDatabase(db, (c) => c.query<{ v: string }>("SELECT v FROM ipostat_meta.scs_seen", []));
+    expect(seen.rows[0]?.v).toBe("on");
+  });
+
+  it("the production path rejects the same files statically", async () => {
+    await expect(
+      applyMigrationFiles(db.connection, await withExtra("SELECT 1; COMMIT;")),
+    ).rejects.toThrow(/\(COMMIT\)/);
+    expect(await tableExists("ipostat_meta.schema_migrations")).toBe(false);
+  });
+});
+
+describe("F05: per-statement versus whole-file timeouts (real PostgreSQL 17)", () => {
+  it("statement_timeout applies per statement: two statements each under it succeed together", async () => {
+    const sql = "SELECT pg_sleep(0.3);\nSELECT pg_sleep(0.3);\nCREATE TABLE ipostat_meta.per_stmt (id int);\n";
+    const result = await applyUnchecked(await withExtra(sql), {
+      budget: { statementTimeoutMs: 500, lockTimeoutMs: 200, migrationTimeoutMs: 5_000, clientMarginMs: 1_000 },
+    });
+    expect(result.applied.map((m) => m.name)).toEqual(["foundation", "adversarial"]);
+  });
+
+  it("transaction_timeout bounds the whole file: statements each under the per-statement limit still fail together", async () => {
+    const sql =
+      "CREATE TABLE ipostat_meta.whole_file (id int);\nSELECT pg_sleep(0.4);\nSELECT pg_sleep(0.4);\nSELECT pg_sleep(0.4);\n";
+    const err = await applyUnchecked(await withExtra(sql), {
+      budget: { statementTimeoutMs: 600, lockTimeoutMs: 200, migrationTimeoutMs: 800, clientMarginMs: 1_000 },
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await tableExists("ipostat_meta.whole_file")).toBe(false);
+    expect(await lockIsFree()).toBe(true);
+    // Recovery with a sufficient whole-file budget.
+    const ok = await applyUnchecked(await withExtra(sql), { budget: { migrationTimeoutMs: 10_000 } });
+    expect(ok.applied.map((m) => m.name)).toEqual(["adversarial"]);
   });
 });

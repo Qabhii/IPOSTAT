@@ -23,11 +23,21 @@
  * - Atomicity: each migration and its bookkeeping row commit in ONE
  *   transaction. A failure rolls back that migration and stops the run;
  *   earlier migrations stay applied; a corrected file can be re-run.
+ * - String semantics (F02, correction pass): the lexer is only correct with
+ *   standard_conforming_strings=on. Every session sets it as a startup
+ *   parameter (which outranks ALTER DATABASE / ALTER ROLE defaults); the runner
+ *   verifies it is on after connecting and again after every migration's SQL;
+ *   and any file that mentions standard_conforming_strings is rejected before
+ *   the database is touched, so a file cannot switch it off mid-way.
  * - Timeouts (F05): one budget, validated for consistency, applied to a
- *   dedicated session (not the API pool). The server-side statement timeout
- *   always fires before the client-side query timeout; if the client-side
- *   timeout fires anyway (server unresponsive), the session is closed, which
- *   makes PostgreSQL roll back and release the lock.
+ *   dedicated session (not the API pool), with two distinct server-side
+ *   limits. statement_timeout bounds EACH statement (PostgreSQL 13+ applies it
+ *   per statement even inside one multi-statement message); transaction_timeout
+ *   (PostgreSQL 17) bounds the WHOLE migration transaction, and exceeding it
+ *   terminates the session. The client-side query timeout sits above both, so
+ *   the server always acts first; if the client-side timeout fires anyway
+ *   (server unresponsive), the session is closed, which makes PostgreSQL roll
+ *   back and release the lock. PostgreSQL 17 is required (SD-05 under A06).
  * - No down migrations: a correction is a new forward migration.
  */
 import { createHash } from "node:crypto";
@@ -56,22 +66,28 @@ export interface MigrationResult {
 }
 
 /**
- * Time budget for one migration run. Relationships enforced by
+ * Time budget for one migration run (F05). Relationships enforced by
  * validateBudget():
- *   lockTimeoutMs < statementTimeoutMs            (a DDL lock wait fails as a lock timeout)
- *   queryTimeoutMs = statementTimeoutMs + clientMarginMs, margin >= 1 s
- *                                                  (server-side timeout fires first)
- *   idleInTransactionTimeoutMs = queryTimeoutMs   (an abandoned transaction is ended by the server)
+ *   lockTimeoutMs < statementTimeoutMs <= migrationTimeoutMs
+ *     a DDL lock wait fails as a lock timeout; no single statement may be
+ *     allowed longer than the whole file;
+ *   client query timeout = migrationTimeoutMs + clientMarginMs, margin >= 1 s
+ *     the whole file is ONE simple-query message, so the client-side bound
+ *     must exceed the whole-file server-side bound, not just one statement's;
+ *   idle-in-transaction timeout = client query timeout
+ *     an abandoned transaction is ended by the server.
  */
 export interface MigrationBudget {
   connectTimeoutMs: number;
   /** How long to keep retrying pg_try_advisory_lock. */
   advisoryLockWaitMs: number;
-  /** Server-side statement_timeout for every statement in the session. */
+  /** Server-side statement_timeout: applies to EACH statement separately. */
   statementTimeoutMs: number;
+  /** Server-side transaction_timeout: applies to each WHOLE migration transaction. */
+  migrationTimeoutMs: number;
   /** Server-side lock_timeout for row/table locks taken by migration SQL. */
   lockTimeoutMs: number;
-  /** Client-side margin above statementTimeoutMs before the driver gives up. */
+  /** Client-side margin above migrationTimeoutMs before the driver gives up. */
   clientMarginMs: number;
 }
 
@@ -79,9 +95,23 @@ export const DEFAULT_MIGRATION_BUDGET: Readonly<MigrationBudget> = {
   connectTimeoutMs: 5_000,
   advisoryLockWaitMs: 30_000,
   statementTimeoutMs: 60_000,
+  migrationTimeoutMs: 120_000,
   lockTimeoutMs: 10_000,
   clientMarginMs: 5_000,
 };
+
+/** Session timeouts derived from a validated budget. */
+export function sessionTimeoutsFor(b: MigrationBudget) {
+  const queryTimeoutMs = b.migrationTimeoutMs + b.clientMarginMs;
+  return {
+    connectTimeoutMs: b.connectTimeoutMs,
+    statementTimeoutMs: b.statementTimeoutMs,
+    transactionTimeoutMs: b.migrationTimeoutMs,
+    lockTimeoutMs: b.lockTimeoutMs,
+    idleInTransactionTimeoutMs: queryTimeoutMs,
+    queryTimeoutMs,
+  };
+}
 
 export interface MigrateOptions {
   budget?: Partial<MigrationBudget>;
@@ -105,6 +135,7 @@ export function validateBudget(partial: Partial<MigrationBudget> = {}): Migratio
     connectTimeoutMs: [100, 60_000],
     advisoryLockWaitMs: [0, 600_000],
     statementTimeoutMs: [100, 3_600_000],
+    migrationTimeoutMs: [100, 3_600_000],
     lockTimeoutMs: [50, 600_000],
     clientMarginMs: [1_000, 60_000],
   };
@@ -115,12 +146,36 @@ export function validateBudget(partial: Partial<MigrationBudget> = {}): Migratio
     }
   }
   if (b.lockTimeoutMs >= b.statementTimeoutMs) problems.push("lockTimeoutMs must be less than statementTimeoutMs");
+  if (b.statementTimeoutMs > b.migrationTimeoutMs) {
+    problems.push("statementTimeoutMs must not exceed migrationTimeoutMs");
+  }
   if (problems.length > 0) throw new MigrationError(`Invalid migration budget: ${problems.join("; ")}`);
   return b;
 }
 
 export function checksumOf(sql: string): string {
   return createHash("sha256").update(sql.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+}
+
+/**
+ * Rejects any file that mentions standard_conforming_strings, in any form or
+ * position (SET, SET LOCAL, RESET, set_config(...), ALTER ... SET, even a
+ * comment). The lexer's view of string literals depends on that setting being
+ * on, so no migration may touch it (F02, correction pass). Deliberately
+ * coarse: a false positive fails closed.
+ */
+export function assertNoStringSemanticsChange(fileName: string, sql: string): void {
+  if (/standard_conforming_strings/i.test(sql)) {
+    throw new MigrationError(
+      `Migration ${fileName} mentions standard_conforming_strings; migrations may not change string semantics`,
+    );
+  }
+}
+
+/** All static checks applied to a migration file before any database work. */
+export function validateMigrationSql(fileName: string, sql: string): void {
+  assertNoStringSemanticsChange(fileName, sql);
+  assertNoTransactionControl(fileName, sql);
 }
 
 /** Rejects files whose top-level statements would end or split the runner's transaction. */
@@ -156,7 +211,7 @@ export async function loadMigrations(directory: string): Promise<MigrationFile[]
     }
     const sql = await readFile(path.join(directory, entry.name), "utf8");
     if (sql.trim() === "") throw new MigrationError(`Migration ${entry.name} is empty`);
-    assertNoTransactionControl(entry.name, sql);
+    validateMigrationSql(entry.name, sql);
     files.push({
       version: Number(match[1]),
       name: match[2],
@@ -247,36 +302,91 @@ async function closeSession(client: pg.Client, timeoutMs: number): Promise<void>
   ]);
 }
 
+/** Applies pending migrations from `directory`. The production entry point. */
 export async function migrate(
   connection: PgConnection,
   directory: string,
   options: MigrateOptions = {},
 ): Promise<MigrationResult> {
   const budget = validateBudget(options.budget);
-  // Validate every file before touching the database.
+  // Validate every file statically before touching the database.
   const files = await loadMigrations(directory);
+  return applyMigrationFiles(connection, files, { ...options, budget });
+}
 
-  const queryTimeoutMs = budget.statementTimeoutMs + budget.clientMarginMs;
+export interface ApplyOptions extends MigrateOptions {
+  /**
+   * TEST SEAM ONLY. `false` skips the static checks (lexer and
+   * standard_conforming_strings scan) so adversarial integration tests can
+   * prove the server-side guards hold even if static validation were
+   * bypassed. migrate() and the CLI never set it.
+   */
+  staticValidation?: boolean;
+}
+
+interface SessionState {
+  version: number;
+  scs: string;
+}
+
+async function sessionState(client: pg.Client): Promise<SessionState> {
+  const res = await client.query<{ version: number; scs: string }>(
+    "SELECT current_setting('server_version_num')::int AS version, current_setting('standard_conforming_strings') AS scs",
+    [],
+  );
+  const row = res.rows[0];
+  if (!row) throw new MigrationError("Could not read the migration session state");
+  return row;
+}
+
+/**
+ * Applies `files` (already loaded; normally from loadMigrations) in one
+ * dedicated session. Server-side guards, independent of static validation:
+ *   - PostgreSQL 17 and standard_conforming_strings=on, checked after connect;
+ *   - per migration: the transaction id and standard_conforming_strings are
+ *     re-checked after the file's SQL; a change stops the run and the
+ *     migration is not recorded.
+ */
+export async function applyMigrationFiles(
+  connection: PgConnection,
+  files: readonly MigrationFile[],
+  options: ApplyOptions = {},
+): Promise<MigrationResult> {
+  const budget = validateBudget(options.budget);
+  files.forEach((file, index) => {
+    if (file.version !== index + 1) throw new MigrationError("Migration versions must be contiguous from 0001");
+    if (file.checksum !== checksumOf(file.sql)) {
+      throw new MigrationError(`Checksum of ${file.fileName} does not match its SQL`);
+    }
+    if (options.staticValidation !== false) validateMigrationSql(file.fileName, file.sql);
+  });
+
   const client = new pg.Client(
-    pgClientConfig(
-      connection,
-      {
-        connectTimeoutMs: budget.connectTimeoutMs,
-        statementTimeoutMs: budget.statementTimeoutMs,
-        lockTimeoutMs: budget.lockTimeoutMs,
-        idleInTransactionTimeoutMs: queryTimeoutMs,
-        queryTimeoutMs,
-      },
-      options.applicationName ?? "ipostat-migrate",
-    ),
+    pgClientConfig(connection, sessionTimeoutsFor(budget), options.applicationName ?? "ipostat-migrate"),
   );
   // A dead connection emits 'error'; it is surfaced through the failing query.
   client.on("error", () => undefined);
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (err) {
+    await closeSession(client, budget.connectTimeoutMs);
+    const code = sqlstateOf(err);
+    throw new MigrationError(`Could not open the migration session${code ? ` (SQLSTATE ${code})` : ""}`, {
+      cause: err,
+    });
+  }
 
   // Session is closed (never reused) in all cases. If anything went wrong
   // mid-transaction, closing it is what guarantees rollback and lock release.
   try {
+    const state = await sessionState(client);
+    if (state.version < 170_000) {
+      throw new MigrationError(`PostgreSQL 17 is required; server_version_num is ${state.version}`);
+    }
+    if (state.scs !== "on") {
+      throw new MigrationError("standard_conforming_strings is not on in the migration session; refusing to run");
+    }
+
     await acquireLock(client, budget.advisoryLockWaitMs);
     await client.query(BOOTSTRAP_SQL);
 
@@ -284,7 +394,7 @@ export async function migrate(
       "SELECT version, name, checksum FROM ipostat_meta.schema_migrations ORDER BY version",
       [],
     );
-    verifyApplied(appliedRows.rows, files);
+    verifyApplied(appliedRows.rows, [...files]);
 
     const pending = files.slice(appliedRows.rows.length);
     const result: MigrationResult = { applied: [], alreadyApplied: appliedRows.rows.length };
@@ -299,6 +409,11 @@ export async function migrate(
         if ((await currentXid(client)) !== xidBefore) {
           throw new MigrationError(
             `Migration ${migration.fileName} ended the runner's transaction; it was NOT recorded and the database needs manual review`,
+          );
+        }
+        if ((await sessionState(client)).scs !== "on") {
+          throw new MigrationError(
+            `Migration ${migration.fileName} changed standard_conforming_strings; it was rolled back and NOT recorded`,
           );
         }
         if (options.beforeCommit) await options.beforeCommit(migration);

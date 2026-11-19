@@ -13,7 +13,7 @@
  *   the driver would let them override validated settings (Codex F01).
  */
 import { z } from "zod";
-import { FORBIDDEN_PG_ENV, LOOPBACK_HOSTS, parsePostgresUrl, type PgConnection } from "../db/connection.ts";
+import { forbiddenPgEnv, LOOPBACK_HOSTS, parsePostgresUrl, type PgConnection } from "../db/connection.ts";
 
 export { LOOPBACK_HOSTS };
 
@@ -180,10 +180,10 @@ function parseWith<T extends z.ZodType<{ DATABASE_URL: PgConnection }>>(
   const problems = result.success ? [] : describe(result.error);
   // These PG* variables are read by the driver for options that cannot be
   // pinned to a non-empty value in its config, so they are refused outright.
-  for (const name of FORBIDDEN_PG_ENV) {
-    if (env[name] !== undefined) {
-      problems.push(`${name} must not be set: it would override validated database settings`);
-    }
+  // Same list and helper as pgClientConfig(), which enforces it again for
+  // every connection; reported here alongside other configuration problems.
+  for (const name of forbiddenPgEnv(env)) {
+    problems.push(`${name} must not be set: it would override validated database settings`);
   }
   if (!result.success || problems.length > 0) throw new ConfigError(problems);
   const { DATABASE_URL: database, ...rest } = result.data;

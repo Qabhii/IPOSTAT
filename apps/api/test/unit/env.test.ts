@@ -74,6 +74,7 @@ describe("parseApiConfig", () => {
     ["bad percent-encoding", { DATABASE_URL: "postgres://u:%E0%A4%A@127.0.0.1/db" }, "invalid percent-encoding"],
     ["PGBINARY set", { PGBINARY: "true" }, "PGBINARY must not be set"],
     ["PGREPLICATION set", { PGREPLICATION: "database" }, "PGREPLICATION must not be set"],
+    ["PGSSLNEGOTIATION set", { PGSSLNEGOTIATION: "direct" }, "PGSSLNEGOTIATION must not be set"],
     ["unparseable URL", { DATABASE_URL: "not a url" }, "DATABASE_URL must be a valid URL"],
     ["production", { NODE_ENV: "production" }, "NODE_ENV=production is refused"],
     ["unknown NODE_ENV", { NODE_ENV: "staging" }, "NODE_ENV must be development or test"],

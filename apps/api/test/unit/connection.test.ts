@@ -6,7 +6,14 @@
  */
 import pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
-import { pgClientConfig, type PgConnection, type PgTimeouts } from "../../src/db/connection.ts";
+import {
+  FORBIDDEN_PG_ENV,
+  pgClientConfig,
+  sessionOptions,
+  UnsafePgEnvironmentError,
+  type PgConnection,
+  type PgTimeouts,
+} from "../../src/db/connection.ts";
 
 const CONN: PgConnection = { host: "127.0.0.1", port: 55432, user: "syn_user", password: "syn-pw", database: "ipostat" };
 const T: PgTimeouts = {
@@ -67,7 +74,7 @@ describe("pgClientConfig", () => {
       application_name: "ipostat-test",
     });
     expect(p.options).toBe(
-      "-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000",
+      "-c standard_conforming_strings=on -c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000",
     );
   });
 
@@ -105,5 +112,72 @@ describe("pgClientConfig", () => {
     });
     expect(p.host).toBe("db.example.com");
     expect(String(p.statement_timeout)).toBe("0");
+  });
+});
+
+describe("F01 correction pass: PGSSLNEGOTIATION, PGBINARY and PGREPLICATION are refused for every connection", () => {
+  it("covers exactly the three variables the driver reads but cannot be pinned", () => {
+    expect([...FORBIDDEN_PG_ENV].sort()).toEqual(["PGBINARY", "PGREPLICATION", "PGSSLNEGOTIATION"]);
+  });
+
+  it.each(FORBIDDEN_PG_ENV.map((v) => [v]))("pgClientConfig refuses %s (explicit env)", (name) => {
+    expect(() => pgClientConfig(CONN, T, "x", { [name]: "anything" })).toThrow(UnsafePgEnvironmentError);
+  });
+
+  it.each(FORBIDDEN_PG_ENV.map((v) => [v]))("pgClientConfig refuses %s (process.env default)", (name) => {
+    const before = process.env[name];
+    process.env[name] = "anything";
+    try {
+      expect(() => pgClientConfig(CONN, T, "x")).toThrow(UnsafePgEnvironmentError);
+    } finally {
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+    }
+  });
+
+  it("names the variables but never their values", () => {
+    try {
+      pgClientConfig(CONN, T, "x", { PGSSLNEGOTIATION: "direct-secret-value" });
+      throw new Error("expected refusal");
+    } catch (err) {
+      expect((err as Error).message).toContain("PGSSLNEGOTIATION");
+      expect((err as Error).message).not.toContain("direct-secret-value");
+    }
+  });
+});
+
+describe("F02 correction pass: standard_conforming_strings is a startup parameter of every session", () => {
+  it("is the first startup option, for pool and migration sessions alike", () => {
+    expect(sessionOptions(T).split(" -c ")[0]).toBe("-c standard_conforming_strings=on");
+    expect(sessionOptions({ ...T, transactionTimeoutMs: 8_000, queryTimeoutMs: 9_000 })).toMatch(
+      /^-c standard_conforming_strings=on /,
+    );
+  });
+
+  it("is still forced on when PGOPTIONS tries to turn it off", () => {
+    process.env.PGOPTIONS = "-c standard_conforming_strings=off";
+    expect(resolved(pgClientConfig(CONN, T, "x")).options).toContain("standard_conforming_strings=on");
+    expect(resolved(pgClientConfig(CONN, T, "x")).options).not.toContain("=off");
+  });
+});
+
+describe("F05 correction pass: whole-transaction timeout", () => {
+  it("adds transaction_timeout only when requested", () => {
+    expect(sessionOptions(T)).not.toContain("transaction_timeout");
+    expect(sessionOptions({ ...T, transactionTimeoutMs: 8_000, queryTimeoutMs: 9_000 })).toContain(
+      "-c transaction_timeout=8000",
+    );
+  });
+
+  it("requires the client-side timeout to exceed the whole-transaction timeout", () => {
+    expect(() => pgClientConfig(CONN, { ...T, transactionTimeoutMs: 8_000, queryTimeoutMs: 7_000 }, "x")).toThrow(
+      /exceed every server-side timeout/,
+    );
+  });
+
+  it("rejects a transaction timeout shorter than the statement timeout", () => {
+    expect(() => pgClientConfig(CONN, { ...T, transactionTimeoutMs: 1_000, queryTimeoutMs: 9_000 }, "x")).toThrow(
+      /must not be less than statementTimeoutMs/,
+    );
   });
 });
