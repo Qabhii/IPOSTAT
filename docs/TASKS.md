@@ -65,7 +65,7 @@ Proposed Stage 1 exit: all pages render against synthetic fixtures only; no API,
 
 | Task | Implementer / reviewer | Scope | Status |
 | --- | --- | --- | --- |
-| S2A1-01 | Claude / Codex | `apps/api` (Fastify, strict TypeScript); environment validation; bounded `pg` pool; redacting logger; problem+json errors; request bounds; service-token auth; `/v1/health/live` and `/v1/health/ready`; graceful shutdown; custom forward-only SQL migration runner; extended boundary rules; PostgreSQL 17 compose file (loopback only); tests | In progress |
+| S2A1-01 | Claude / Codex | `apps/api` (Fastify, strict TypeScript); environment validation; bounded `pg` pool; redacting logger; problem+json errors; request bounds; service-token auth; `/v1/health/live` and `/v1/health/ready`; graceful shutdown; custom forward-only SQL migration runner; extended boundary rules; PostgreSQL 17 compose file (loopback only); tests | **In review.** Implemented in `76ed945`, `f689915` and `aa6e89d`. Report: `docs/reviews/stage-2/2a1-backend-foundation-claude-report.md`. Unit, boundary, lint, typecheck, audit and frontend e2e checks pass. The 18 PostgreSQL integration tests are **BLOCKED**: no container runtime is installed. Awaiting Codex review and owner acceptance; not done. |
 
 Exclusions are those listed under A06 in `DECISIONS.md`: no domain tables, real data, providers, user authentication, admin endpoints, comparison APIs, frontend integration, Redis, queues or deployment. No container runtime is installed on the development machine, so PostgreSQL integration tests are expected to be **BLOCKED** until the owner installs one.
 
