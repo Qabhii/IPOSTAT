@@ -28,8 +28,14 @@ module.exports = {
     // `export { x } from`, `require(...)`, and `import(...)` forms.
     // Remediation for Milestone 1 Finding 2.
     "boundaries/dependency-nodes": ["import", "export", "require", "dynamic-import"],
+    // Stage 2A.1 (Approval A06) split the former single "app" element into
+    // "web" and "api". The web app keeps exactly its previous permissions.
+    // The internal research service imports no workspace package yet: not the
+    // UI, not the web app, and not the Stage 1 synthetic contracts, which
+    // stay a frontend fixture concern. Neither app may import the other.
     "boundaries/elements": [
-      { type: "app", pattern: "apps/*" },
+      { type: "web", pattern: "apps/web/*" },
+      { type: "api", pattern: "apps/api/*" },
       { type: "ui", pattern: "packages/ui/*" },
       { type: "contracts", pattern: "packages/contracts/*" },
     ],
@@ -40,11 +46,35 @@ module.exports = {
       {
         default: "disallow",
         rules: [
-          { from: "app", allow: ["ui", "contracts"] },
+          { from: "web", allow: ["ui", "contracts"] },
+          // api -> api lets apps/api/test import apps/api/src (separate folders
+          // of the same element); nothing outside apps/api is allowed.
+          { from: "api", allow: ["api"] },
           { from: "ui", allow: ["contracts"] },
           { from: "contracts", allow: [] },
         ],
       },
     ],
   },
+  overrides: [
+    {
+      // Parameterized SQL only (A06): the SQL argument of `.query()` may not
+      // be a template literal with substitutions or a string concatenation.
+      // Values go in the separate parameter array.
+      files: ["apps/api/src/**/*.ts"],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector: "CallExpression[callee.property.name='query'] > TemplateLiteral.arguments:first-child[expressions.length>0]",
+            message: "Build SQL with parameters ($1, $2...) and a values array, not template substitution.",
+          },
+          {
+            selector: "CallExpression[callee.property.name='query'] > BinaryExpression.arguments:first-child[operator='+']",
+            message: "Build SQL with parameters ($1, $2...) and a values array, not string concatenation.",
+          },
+        ],
+      },
+    },
+  ],
 };

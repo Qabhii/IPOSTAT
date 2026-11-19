@@ -1,0 +1,29 @@
+{
+  "name": "@ipo-stat/api",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "IPO STAT internal research service (Stage 2A.1 foundation, Approval A06). Not a public API.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=../../.env.local dist/main.js",
+    "dev": "node --env-file-if-exists=../../.env.local --watch src/main.ts",
+    "db:migrate": "node --env-file-if-exists=../../.env.local src/db/migrate-cli.ts",
+    "lint": "eslint src test --ext .ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "fastify": "5.12.8",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "8.23.1",
+    "typescript": "^5.7.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.0"
+  }
+}
