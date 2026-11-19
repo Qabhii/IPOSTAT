@@ -1,35 +1,46 @@
 /**
  * Forward-only SQL migration runner (Approval A06; library evaluation recorded
- * under A06 in docs/DECISIONS.md).
+ * under A06 in docs/DECISIONS.md; remediation of Codex 2A.1 F02 and F05).
  *
- * Guarantees:
+ * Guarantees, by design (real-PostgreSQL evidence: test/integration, BLOCKED
+ * until PostgreSQL 17 is available):
  * - Files: database/migrations/NNNN_lower_snake_name.sql, versions contiguous
  *   from 0001, no duplicates. Anything else in the directory is an error.
  * - Checksum: SHA-256 of the file with CRLF normalised to LF. An applied
  *   migration whose file changed, was renamed or was deleted stops the run
  *   before anything is applied.
+ * - Transaction control (F02): every file is tokenized by a SQL-aware lexer
+ *   (sql-lexer.ts); any TOP-LEVEL BEGIN, COMMIT, ROLLBACK, ABORT, END,
+ *   START TRANSACTION, SAVEPOINT, RELEASE, PREPARE TRANSACTION or CALL is
+ *   rejected wherever it appears. As a second, independent guard, the runner
+ *   reads the transaction id before and after a migration's SQL; a change
+ *   means the file ended the runner's transaction, and the run stops without
+ *   recording the migration.
  * - Concurrency: a session-level pg_advisory_lock serialises runners. A runner
  *   that cannot get the lock before its deadline fails without applying
- *   anything. The lock is released on completion and, if the process dies, by
- *   PostgreSQL when the session ends.
+ *   anything. The lock is released on completion and, if the session dies, by
+ *   PostgreSQL.
  * - Atomicity: each migration and its bookkeeping row commit in ONE
- *   transaction. A failure rolls back that migration entirely and stops the
- *   run; earlier migrations stay applied; a corrected file can be re-run.
- * - Files may not contain transaction-control statements, which would break
- *   that atomicity.
+ *   transaction. A failure rolls back that migration and stops the run;
+ *   earlier migrations stay applied; a corrected file can be re-run.
+ * - Timeouts (F05): one budget, validated for consistency, applied to a
+ *   dedicated session (not the API pool). The server-side statement timeout
+ *   always fires before the client-side query timeout; if the client-side
+ *   timeout fires anyway (server unresponsive), the session is closed, which
+ *   makes PostgreSQL roll back and release the lock.
  * - No down migrations: a correction is a new forward migration.
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import type pg from "pg";
+import pg from "pg";
+import { pgClientConfig, type PgConnection } from "./connection.ts";
+import { SqlLexError, topLevelStatements, transactionControlKeyword } from "./sql-lexer.ts";
 
 /** Arbitrary fixed key for pg_advisory_lock; namespaced to this project. */
 export const MIGRATION_LOCK_KEY = 4_247_190_001;
 
 const FILE_PATTERN = /^(\d{4})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$/;
-const TRANSACTION_CONTROL =
-  /^\s*(BEGIN|COMMIT|ROLLBACK|START\s+TRANSACTION|END|SAVEPOINT|RELEASE|PREPARE\s+TRANSACTION)\b/im;
 
 export interface MigrationFile {
   version: number;
@@ -44,11 +55,37 @@ export interface MigrationResult {
   alreadyApplied: number;
 }
 
+/**
+ * Time budget for one migration run. Relationships enforced by
+ * validateBudget():
+ *   lockTimeoutMs < statementTimeoutMs            (a DDL lock wait fails as a lock timeout)
+ *   queryTimeoutMs = statementTimeoutMs + clientMarginMs, margin >= 1 s
+ *                                                  (server-side timeout fires first)
+ *   idleInTransactionTimeoutMs = queryTimeoutMs   (an abandoned transaction is ended by the server)
+ */
+export interface MigrationBudget {
+  connectTimeoutMs: number;
+  /** How long to keep retrying pg_try_advisory_lock. */
+  advisoryLockWaitMs: number;
+  /** Server-side statement_timeout for every statement in the session. */
+  statementTimeoutMs: number;
+  /** Server-side lock_timeout for row/table locks taken by migration SQL. */
+  lockTimeoutMs: number;
+  /** Client-side margin above statementTimeoutMs before the driver gives up. */
+  clientMarginMs: number;
+}
+
+export const DEFAULT_MIGRATION_BUDGET: Readonly<MigrationBudget> = {
+  connectTimeoutMs: 5_000,
+  advisoryLockWaitMs: 30_000,
+  statementTimeoutMs: 60_000,
+  lockTimeoutMs: 10_000,
+  clientMarginMs: 5_000,
+};
+
 export interface MigrateOptions {
-  /** Maximum time to wait for the advisory lock. */
-  lockTimeoutMs?: number;
-  /** statement_timeout for each migration's statements. */
-  statementTimeoutMs?: number;
+  budget?: Partial<MigrationBudget>;
+  applicationName?: string;
   /** Test hook: called after a migration's SQL ran, before it commits. */
   beforeCommit?: (migration: MigrationFile) => Promise<void>;
 }
@@ -60,13 +97,52 @@ export class MigrationError extends Error {
   }
 }
 
+/** Throws MigrationError when the budget is incoherent. Returns the resolved budget. */
+export function validateBudget(partial: Partial<MigrationBudget> = {}): MigrationBudget {
+  const b: MigrationBudget = { ...DEFAULT_MIGRATION_BUDGET, ...partial };
+  const problems: string[] = [];
+  const bounds: Record<keyof MigrationBudget, [number, number]> = {
+    connectTimeoutMs: [100, 60_000],
+    advisoryLockWaitMs: [0, 600_000],
+    statementTimeoutMs: [100, 3_600_000],
+    lockTimeoutMs: [50, 600_000],
+    clientMarginMs: [1_000, 60_000],
+  };
+  for (const [key, [min, max]] of Object.entries(bounds) as Array<[keyof MigrationBudget, [number, number]]>) {
+    const value = b[key];
+    if (!Number.isInteger(value) || value < min || value > max) {
+      problems.push(`${key} must be an integer between ${min} and ${max}`);
+    }
+  }
+  if (b.lockTimeoutMs >= b.statementTimeoutMs) problems.push("lockTimeoutMs must be less than statementTimeoutMs");
+  if (problems.length > 0) throw new MigrationError(`Invalid migration budget: ${problems.join("; ")}`);
+  return b;
+}
+
 export function checksumOf(sql: string): string {
   return createHash("sha256").update(sql.replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
-/** Strips -- line comments and block comments so the transaction-control check ignores them. */
-function withoutComments(sql: string): string {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+/** Rejects files whose top-level statements would end or split the runner's transaction. */
+export function assertNoTransactionControl(fileName: string, sql: string): void {
+  let statements;
+  try {
+    statements = topLevelStatements(sql);
+  } catch (err) {
+    if (err instanceof SqlLexError) {
+      throw new MigrationError(`Migration ${fileName} could not be tokenized: ${err.message}`);
+    }
+    throw err;
+  }
+  if (statements.length === 0) throw new MigrationError(`Migration ${fileName} contains no statements`);
+  for (const statement of statements) {
+    const keyword = transactionControlKeyword(statement.keywords);
+    if (keyword !== undefined) {
+      throw new MigrationError(
+        `Migration ${fileName} contains a transaction-control statement (${keyword}) on line ${statement.line}; the runner owns the transaction`,
+      );
+    }
+  }
 }
 
 export async function loadMigrations(directory: string): Promise<MigrationFile[]> {
@@ -80,11 +156,7 @@ export async function loadMigrations(directory: string): Promise<MigrationFile[]
     }
     const sql = await readFile(path.join(directory, entry.name), "utf8");
     if (sql.trim() === "") throw new MigrationError(`Migration ${entry.name} is empty`);
-    if (TRANSACTION_CONTROL.test(withoutComments(sql))) {
-      throw new MigrationError(
-        `Migration ${entry.name} contains a transaction-control statement; the runner owns the transaction`,
-      );
-    }
+    assertNoTransactionControl(entry.name, sql);
     files.push({
       version: Number(match[1]),
       name: match[2],
@@ -120,15 +192,15 @@ CREATE TABLE IF NOT EXISTS ipostat_meta.schema_migrations (
   duration_ms integer     NOT NULL CHECK (duration_ms >= 0)
 );`;
 
-async function acquireLock(client: pg.ClientBase, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+async function acquireLock(client: pg.Client, waitMs: number): Promise<void> {
+  const deadline = Date.now() + waitMs;
   for (;;) {
     const res = await client.query<{ locked: boolean }>("SELECT pg_try_advisory_lock($1) AS locked", [
       MIGRATION_LOCK_KEY,
     ]);
     if (res.rows[0]?.locked === true) return;
     if (Date.now() >= deadline) {
-      throw new MigrationError(`Could not acquire the migration lock within ${timeoutMs} ms`);
+      throw new MigrationError(`Could not acquire the migration lock within ${waitMs} ms`);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -153,22 +225,59 @@ function verifyApplied(applied: AppliedRow[], files: MigrationFile[]): void {
   });
 }
 
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+
+function sqlstateOf(err: unknown): string | undefined {
+  const code = (err as { code?: unknown }).code;
+  return typeof code === "string" && SQLSTATE.test(code) ? code : undefined;
+}
+
+async function currentXid(client: pg.Client): Promise<string> {
+  const res = await client.query<{ xid: string }>("SELECT pg_current_xact_id()::text AS xid", []);
+  const xid = res.rows[0]?.xid;
+  if (xid === undefined) throw new MigrationError("Could not read the current transaction id");
+  return xid;
+}
+
+/** Closes the session within a bound; closing makes the server roll back and drop the lock. */
+async function closeSession(client: pg.Client, timeoutMs: number): Promise<void> {
+  await Promise.race([
+    client.end().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, timeoutMs).unref()),
+  ]);
+}
+
 export async function migrate(
-  pool: pg.Pool,
+  connection: PgConnection,
   directory: string,
   options: MigrateOptions = {},
 ): Promise<MigrationResult> {
-  const lockTimeoutMs = options.lockTimeoutMs ?? 30_000;
-  const statementTimeoutMs = options.statementTimeoutMs ?? 60_000;
-  // Validate files before touching the database.
+  const budget = validateBudget(options.budget);
+  // Validate every file before touching the database.
   const files = await loadMigrations(directory);
 
-  const client = await pool.connect();
-  let locked = false;
-  let clientBroken = false;
+  const queryTimeoutMs = budget.statementTimeoutMs + budget.clientMarginMs;
+  const client = new pg.Client(
+    pgClientConfig(
+      connection,
+      {
+        connectTimeoutMs: budget.connectTimeoutMs,
+        statementTimeoutMs: budget.statementTimeoutMs,
+        lockTimeoutMs: budget.lockTimeoutMs,
+        idleInTransactionTimeoutMs: queryTimeoutMs,
+        queryTimeoutMs,
+      },
+      options.applicationName ?? "ipostat-migrate",
+    ),
+  );
+  // A dead connection emits 'error'; it is surfaced through the failing query.
+  client.on("error", () => undefined);
+  await client.connect();
+
+  // Session is closed (never reused) in all cases. If anything went wrong
+  // mid-transaction, closing it is what guarantees rollback and lock release.
   try {
-    await acquireLock(client, lockTimeoutMs);
-    locked = true;
+    await acquireLock(client, budget.advisoryLockWaitMs);
     await client.query(BOOTSTRAP_SQL);
 
     const appliedRows = await client.query<AppliedRow>(
@@ -184,12 +293,14 @@ export async function migrate(
       const started = Date.now();
       await client.query("BEGIN");
       try {
-        // set_config(..., true) is transaction-local, like SET LOCAL, but
-        // accepts a bound parameter.
-        await client.query("SELECT set_config('statement_timeout', $1, true)", [String(statementTimeoutMs)]);
-        await client.query("SELECT set_config('lock_timeout', $1, true)", ["10000"]);
+        const xidBefore = await currentXid(client);
         // Simple-query protocol (no parameters) so a file may hold several statements.
         await client.query(migration.sql);
+        if ((await currentXid(client)) !== xidBefore) {
+          throw new MigrationError(
+            `Migration ${migration.fileName} ended the runner's transaction; it was NOT recorded and the database needs manual review`,
+          );
+        }
         if (options.beforeCommit) await options.beforeCommit(migration);
         await client.query(
           "INSERT INTO ipostat_meta.schema_migrations (version, name, checksum, duration_ms) VALUES ($1, $2, $3, $4)",
@@ -197,34 +308,20 @@ export async function migrate(
         );
         await client.query("COMMIT");
       } catch (err) {
-        try {
-          await client.query("ROLLBACK");
-        } catch {
-          clientBroken = true;
-        }
-        const code = (err as { code?: unknown }).code;
+        await client.query("ROLLBACK").catch(() => undefined);
+        if (err instanceof MigrationError) throw err;
+        const code = sqlstateOf(err);
         throw new MigrationError(
-          `Migration ${migration.fileName} failed and was rolled back${typeof code === "string" ? ` (SQLSTATE ${code})` : ""}`,
+          `Migration ${migration.fileName} failed and was rolled back${code ? ` (SQLSTATE ${code})` : ""}`,
           { cause: err },
         );
       }
       result.applied.push({ version: migration.version, name: migration.name });
     }
+    await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_KEY]);
     return result;
-  } catch (err) {
-    if ((err as { code?: unknown }).code !== undefined && !(err instanceof MigrationError)) clientBroken = true;
-    throw err;
   } finally {
-    if (locked && !clientBroken) {
-      try {
-        await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_KEY]);
-      } catch {
-        clientBroken = true;
-      }
-    }
-    // A broken session is destroyed rather than returned to the pool; ending
-    // it also releases any session-level advisory lock it still holds.
-    client.release(clientBroken ? true : undefined);
+    await closeSession(client, budget.connectTimeoutMs);
   }
 }
 

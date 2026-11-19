@@ -8,10 +8,14 @@
  * - The service is local-only in 2A.1: it must bind to loopback, the
  *   database must be on loopback, and NODE_ENV=production is refused because
  *   no deployment is authorized.
+ * - DATABASE_URL is parsed into validated fields (db/connection.ts) and the
+ *   raw URL is not kept in the config: query parameters are refused because
+ *   the driver would let them override validated settings (Codex F01).
  */
 import { z } from "zod";
+import { FORBIDDEN_PG_ENV, LOOPBACK_HOSTS, parsePostgresUrl, type PgConnection } from "../db/connection.ts";
 
-export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "::1", "localhost"]);
+export { LOOPBACK_HOSTS };
 
 /** Placeholder published in .env.example; refused so it is never used as a real token. */
 export const EXAMPLE_TOKEN_PLACEHOLDER = "replace-with-a-local-random-token-of-at-least-32-characters";
@@ -41,29 +45,15 @@ function intFromString(name: string, min: number, max: number, fallback: number)
     });
 }
 
-/** Validates a PostgreSQL URL without ever placing it in an error message. */
+/** Parses a PostgreSQL URL into validated fields; messages never contain the value. */
 function loopbackPostgresUrl(name: string) {
-  return z.string({ message: `${name} is required` }).superRefine((raw, ctx) => {
-    let url: URL;
-    try {
-      url = new URL(raw);
-    } catch {
-      ctx.addIssue({ code: "custom", message: `${name} must be a valid URL` });
-      return;
+  return z.string({ message: `${name} is required` }).transform((raw, ctx): PgConnection => {
+    const parsed = parsePostgresUrl(name, raw);
+    if (!parsed.ok) {
+      for (const message of parsed.problems) ctx.addIssue({ code: "custom", message });
+      return z.NEVER;
     }
-    if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
-      ctx.addIssue({ code: "custom", message: `${name} must use the postgres:// scheme` });
-    }
-    const host = url.hostname.replace(/^\[|\]$/g, "");
-    if (!LOOPBACK_HOSTS.has(host)) {
-      ctx.addIssue({
-        code: "custom",
-        message: `${name} must point to a loopback host (local development only under A06)`,
-      });
-    }
-    if (url.pathname.length <= 1) {
-      ctx.addIssue({ code: "custom", message: `${name} must name a database` });
-    }
+    return parsed.value;
   });
 }
 
@@ -147,8 +137,11 @@ const apiShape = {
 const databaseSchema = z.object(databaseShape);
 const apiSchema = z.object(apiShape);
 
-export type DatabaseConfig = z.infer<typeof databaseSchema>;
-export type ApiConfig = z.infer<typeof apiSchema>;
+/** The validated URL is exposed only as structured fields under `database`. */
+type WithDatabase<T> = Omit<T, "DATABASE_URL"> & { database: PgConnection };
+
+export type DatabaseConfig = WithDatabase<z.infer<typeof databaseSchema>>;
+export type ApiConfig = WithDatabase<z.infer<typeof apiSchema>>;
 
 export class ConfigError extends Error {
   readonly problems: readonly string[];
@@ -177,12 +170,24 @@ function describe(error: z.ZodError): string[] {
   });
 }
 
-function parseWith<T extends z.ZodType>(schema: T, env: Env): z.infer<T> {
+function parseWith<T extends z.ZodType<{ DATABASE_URL: PgConnection }>>(
+  schema: T,
+  env: Env,
+): WithDatabase<z.infer<T>> {
   // Only the declared keys are read; nothing else from the environment is
   // copied into the config object.
   const result = schema.safeParse(env);
-  if (!result.success) throw new ConfigError(describe(result.error));
-  return result.data;
+  const problems = result.success ? [] : describe(result.error);
+  // These PG* variables are read by the driver for options that cannot be
+  // pinned to a non-empty value in its config, so they are refused outright.
+  for (const name of FORBIDDEN_PG_ENV) {
+    if (env[name] !== undefined) {
+      problems.push(`${name} must not be set: it would override validated database settings`);
+    }
+  }
+  if (!result.success || problems.length > 0) throw new ConfigError(problems);
+  const { DATABASE_URL: database, ...rest } = result.data;
+  return { ...rest, database } as WithDatabase<z.infer<T>>;
 }
 
 export function parseDatabaseConfig(env: Env): DatabaseConfig {

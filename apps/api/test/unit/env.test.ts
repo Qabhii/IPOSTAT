@@ -59,7 +59,21 @@ describe("parseApiConfig", () => {
     ["LAN bind", { API_HOST: "192.168.1.10" }, "API_HOST must be a loopback address"],
     ["non-postgres URL", { DATABASE_URL: "mysql://u:p@127.0.0.1/db" }, "DATABASE_URL must use the postgres:// scheme"],
     ["remote database", { DATABASE_URL: "postgres://u:p@db.example.com:5432/db" }, "DATABASE_URL must point to a loopback host"],
-    ["no database name", { DATABASE_URL: "postgres://u:p@127.0.0.1:5432" }, "DATABASE_URL must name a database"],
+    ["no database name", { DATABASE_URL: "postgres://u:p@127.0.0.1:5432" }, "DATABASE_URL must name one database"],
+    // F01: options in the URL would override validated settings in the driver.
+    ["?host= override", { DATABASE_URL: "postgres://u:p@127.0.0.1/db?host=db.example.com" }, "must not contain query parameters"],
+    ["?statement_timeout= override", { DATABASE_URL: "postgres://u:p@127.0.0.1/db?statement_timeout=0" }, "must not contain query parameters"],
+    ["?options= override", { DATABASE_URL: "postgres://u:p@127.0.0.1/db?options=-c%20statement_timeout%3D0" }, "must not contain query parameters"],
+    ["?sslmode=", { DATABASE_URL: "postgres://u:p@127.0.0.1/db?sslmode=disable" }, "must not contain query parameters"],
+    ["empty query string", { DATABASE_URL: "postgres://u:p@127.0.0.1/db?" }, "must not contain query parameters"],
+    ["fragment", { DATABASE_URL: "postgres://u:p@127.0.0.1/db#x" }, "must not contain a fragment"],
+    ["missing user", { DATABASE_URL: "postgres://:p@127.0.0.1/db" }, "DATABASE_URL must name a user"],
+    ["missing password", { DATABASE_URL: "postgres://u@127.0.0.1/db" }, "DATABASE_URL must include a password"],
+    ["two path segments", { DATABASE_URL: "postgres://u:p@127.0.0.1/db/x" }, "DATABASE_URL must name one database"],
+    ["bad port", { DATABASE_URL: "postgres://u:p@127.0.0.1:0/db" }, "DATABASE_URL must use a valid port"],
+    ["bad percent-encoding", { DATABASE_URL: "postgres://u:%E0%A4%A@127.0.0.1/db" }, "invalid percent-encoding"],
+    ["PGBINARY set", { PGBINARY: "true" }, "PGBINARY must not be set"],
+    ["PGREPLICATION set", { PGREPLICATION: "database" }, "PGREPLICATION must not be set"],
     ["unparseable URL", { DATABASE_URL: "not a url" }, "DATABASE_URL must be a valid URL"],
     ["production", { NODE_ENV: "production" }, "NODE_ENV=production is refused"],
     ["unknown NODE_ENV", { NODE_ENV: "staging" }, "NODE_ENV must be development or test"],
@@ -74,8 +88,32 @@ describe("parseApiConfig", () => {
 
   it("accepts IPv6 and named loopback", () => {
     expect(parseApiConfig(valid({ API_HOST: "::1" })).API_HOST).toBe("::1");
-    expect(parseApiConfig(valid({ DATABASE_URL: "postgres://u:p@[::1]:5432/db" })).DATABASE_URL).toContain("[::1]");
-    expect(parseApiConfig(valid({ DATABASE_URL: "postgresql://u:p@localhost/db" })).DATABASE_URL).toContain("localhost");
+    expect(parseApiConfig(valid({ DATABASE_URL: "postgres://u:p@[::1]:5432/db" })).database.host).toBe("::1");
+    expect(parseApiConfig(valid({ DATABASE_URL: "postgresql://u:p@localhost/db" })).database.host).toBe("localhost");
+  });
+
+  it("exposes the database as validated fields and drops the raw URL", () => {
+    const config = parseApiConfig(valid({ DATABASE_URL: "postgres://syn_user:p%40ss%2Fword@127.0.0.1:55432/ipostat" }));
+    expect(config.database).toEqual({
+      host: "127.0.0.1",
+      port: 55432,
+      user: "syn_user",
+      password: "p@ss/word",
+      database: "ipostat",
+    });
+    expect(Object.keys(config)).not.toContain("DATABASE_URL");
+    expect(JSON.stringify(config)).not.toContain("postgres://");
+  });
+
+  it("defaults the port to 5432", () => {
+    expect(parseApiConfig(valid({ DATABASE_URL: "postgres://u:p@127.0.0.1/db" })).database.port).toBe(5432);
+  });
+
+  it("never echoes query-string contents in the error", () => {
+    const problems = problemsOf(() =>
+      parseApiConfig(valid({ DATABASE_URL: "postgres://u:p@127.0.0.1/db?host=attacker.example&password=leakme" })),
+    );
+    expect(problems.join("\n")).not.toMatch(/attacker\.example|leakme/);
   });
 
   it("never includes a secret value in error messages", () => {
@@ -103,7 +141,7 @@ describe("parseApiConfig", () => {
 describe("parseDatabaseConfig", () => {
   it("does not require API-only variables", () => {
     const config = parseDatabaseConfig({ DATABASE_URL: DB_URL });
-    expect(config.DATABASE_URL).toBe(DB_URL);
+    expect(config.database.database).toBe("ipostat");
     expect(Object.keys(config)).not.toContain("SVC_WEB_TOKEN");
   });
 });

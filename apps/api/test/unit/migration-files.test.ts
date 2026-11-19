@@ -10,9 +10,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   checksumOf,
+  DEFAULT_MIGRATION_BUDGET,
   defaultMigrationsDirectory,
   loadMigrations,
+  migrate,
   MigrationError,
+  validateBudget,
 } from "../../src/db/migrate.ts";
 
 let dir: string;
@@ -89,9 +92,59 @@ describe("loadMigrations", () => {
     await expect(loadMigrations(dir)).resolves.toHaveLength(1);
   });
 
+  it("rejects COMMIT embedded after other SQL on the same line (F02)", async () => {
+    await put("0001_a.sql", "CREATE TABLE t (id int); COMMIT; CREATE TABLE u (id int);\n");
+    await expect(loadMigrations(dir)).rejects.toThrow(/transaction-control statement \(COMMIT\) on line 1/);
+  });
+
+  it("rejects ROLLBACK embedded after other SQL (F02)", async () => {
+    await put("0001_a.sql", "SELECT 1;\nINSERT INTO t VALUES (1); rollback;\n");
+    await expect(loadMigrations(dir)).rejects.toThrow(/\(ROLLBACK\) on line 2/);
+  });
+
+  it("rejects an untokenizable file before any database work (F02)", async () => {
+    await put("0001_a.sql", "SELECT 'unterminated;\n");
+    await expect(loadMigrations(dir)).rejects.toThrow(/could not be tokenized/);
+  });
+
   it("ignores hidden files such as .DS_Store", async () => {
     await put(".DS_Store", "binary");
     await put("0001_a.sql", "SELECT 1;");
     await expect(loadMigrations(dir)).resolves.toHaveLength(1);
+  });
+});
+
+describe("migration time budget (F05)", () => {
+  it("defaults are coherent: lock < statement < client-side query timeout", () => {
+    const b = validateBudget();
+    expect(b).toEqual(DEFAULT_MIGRATION_BUDGET);
+    expect(b.lockTimeoutMs).toBeLessThan(b.statementTimeoutMs);
+    expect(b.clientMarginMs).toBeGreaterThanOrEqual(1_000);
+  });
+
+  it.each([
+    ["lock timeout not below statement timeout", { lockTimeoutMs: 60_000, statementTimeoutMs: 60_000 }, /lockTimeoutMs must be less than statementTimeoutMs/],
+    ["client margin under 1 s", { clientMarginMs: 500 }, /clientMarginMs must be an integer between 1000/],
+    ["negative lock wait", { advisoryLockWaitMs: -1 }, /advisoryLockWaitMs/],
+    ["non-integer statement timeout", { statementTimeoutMs: 1.5 }, /statementTimeoutMs/],
+    ["statement timeout too small", { statementTimeoutMs: 10, lockTimeoutMs: 5 }, /statementTimeoutMs/],
+  ])("rejects %s", (_label, partial, pattern) => {
+    expect(() => validateBudget(partial)).toThrow(pattern);
+  });
+
+  it("refuses an incoherent budget before connecting or reading files", async () => {
+    const unreachable = { host: "127.0.0.1", port: 1, user: "u", password: "p", database: "d" };
+    await expect(
+      migrate(unreachable, "/nonexistent-directory", { budget: { lockTimeoutMs: 70_000 } }),
+    ).rejects.toThrow(/Invalid migration budget/);
+  });
+
+  it("fails cleanly (no hang, no secret) when the database is unreachable", async () => {
+    const unreachable = { host: "127.0.0.1", port: 1, user: "u", password: "synthetic-secret-pw", database: "d" };
+    const err = await migrate(unreachable, defaultMigrationsDirectory(), { budget: { connectTimeoutMs: 500 } }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(String((err as Error).message)).not.toContain("synthetic-secret-pw");
   });
 });

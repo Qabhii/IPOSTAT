@@ -1,0 +1,118 @@
+/**
+ * Codex F02: transaction-control detection is SQL-aware. Statements are found
+ * at top level wherever they appear; words inside comments, strings, quoted
+ * identifiers and dollar quotes never count.
+ */
+import { describe, expect, it } from "vitest";
+import { SqlLexError, topLevelStatements, transactionControlKeyword } from "../../src/db/sql-lexer.ts";
+import { assertNoTransactionControl, MigrationError } from "../../src/db/migrate.ts";
+
+function rejects(sql: string): string | undefined {
+  try {
+    assertNoTransactionControl("0001_t.sql", sql);
+    return undefined;
+  } catch (err) {
+    expect(err).toBeInstanceOf(MigrationError);
+    return (err as Error).message;
+  }
+}
+
+describe("rejects top-level transaction control anywhere in the file", () => {
+  it.each([
+    ["COMMIT after a statement on the same line", "CREATE TABLE t (id int); COMMIT;", "COMMIT"],
+    ["ROLLBACK after a statement on the same line", "CREATE TABLE t (id int); ROLLBACK;", "ROLLBACK"],
+    ["lower case", "create table t (id int); commit;", "COMMIT"],
+    ["no trailing semicolon", "CREATE TABLE t (id int); COMMIT", "COMMIT"],
+    ["after a comment on the same line", "SELECT 1; /* note */ COMMIT;", "COMMIT"],
+    ["comment splitting the keyword from the semicolon", "SELECT 1; COMMIT/* x */;", "COMMIT"],
+    ["after a line comment line", "SELECT 1; -- next\nCOMMIT;", "COMMIT"],
+    ["after a string containing a semicolon", "SELECT 'a;b'; COMMIT;", "COMMIT"],
+    ["after a dollar quote", "DO $$ BEGIN NULL; END $$; COMMIT;", "COMMIT"],
+    ["COMMIT AND CHAIN", "SELECT 1; COMMIT AND CHAIN;", "COMMIT"],
+    ["COMMIT PREPARED", "SELECT 1; COMMIT PREPARED 'x';", "COMMIT"],
+    ["ROLLBACK TO SAVEPOINT", "SELECT 1; ROLLBACK TO SAVEPOINT s;", "ROLLBACK"],
+    ["ABORT", "SELECT 1; ABORT;", "ABORT"],
+    ["END", "SELECT 1; END;", "END"],
+    ["BEGIN", "BEGIN; SELECT 1;", "BEGIN"],
+    ["START TRANSACTION", "SELECT 1;START TRANSACTION;", "START TRANSACTION"],
+    ["SAVEPOINT", "SELECT 1; SAVEPOINT s1;", "SAVEPOINT"],
+    ["RELEASE", "SELECT 1; RELEASE SAVEPOINT s1;", "RELEASE"],
+    ["PREPARE TRANSACTION", "SELECT 1; PREPARE TRANSACTION 'gx';", "PREPARE TRANSACTION"],
+    ["CALL", "SELECT 1; CALL do_commit();", "CALL"],
+    ["after an E-string with an escaped quote", "SELECT E'it\\'s;'; COMMIT;", "COMMIT"],
+    ["after a doubled-quote string", "SELECT 'it''s;'; COMMIT;", "COMMIT"],
+    ["after a quoted identifier containing a semicolon", 'SELECT 1 AS "a;b"; COMMIT;', "COMMIT"],
+    ["after a tagged dollar quote containing $$", "SELECT $fn$ a $$ ; b $fn$; COMMIT;", "COMMIT"],
+    ["after a nested block comment", "SELECT 1; /* a /* b */ ; */ COMMIT;", "COMMIT"],
+  ])("%s", (_label, sql, keyword) => {
+    expect(rejects(sql)).toContain(`(${keyword})`);
+  });
+
+  it("reports the line of the offending statement", () => {
+    expect(rejects("CREATE TABLE a (id int);\n\nCREATE TABLE b (id int); COMMIT;\n")).toContain("on line 3");
+  });
+});
+
+describe("allows the same words where they are not statements", () => {
+  it.each([
+    ["line comment", "-- COMMIT;\nSELECT 1;"],
+    ["block comment", "/* COMMIT; ROLLBACK; */ SELECT 1;"],
+    ["nested block comment", "/* outer /* COMMIT; */ still comment; */ SELECT 1;"],
+    ["string literal", "SELECT 'COMMIT; ROLLBACK;';"],
+    ["E-string with escaped quote", "SELECT E'\\'; COMMIT; \\'';"],
+    ["doubled quotes", "SELECT 'x''; COMMIT; ''y';"],
+    ["quoted identifier", 'CREATE TABLE "commit" (id int); SELECT "COMMIT; x" FROM t;'],
+    ["dollar-quoted function body", "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN COMMIT; END $$;"],
+    ["tagged dollar quote", "CREATE FUNCTION f() RETURNS text LANGUAGE sql AS $body$ SELECT 'x'; $body$;"],
+    ["DO block", "DO $$ BEGIN RAISE NOTICE 'ok'; END $$;"],
+    ["$1 is not a dollar quote", "PREPARE p(int) AS SELECT $1; SELECT 1;"],
+    ["identifier containing $", "CREATE TABLE a$b (id int); SELECT 1;"],
+    ["column named begin", "CREATE TABLE t (\"begin\" int, end_at int); SELECT 1;"],
+    ["PREPARE of a statement", "PREPARE q AS SELECT 1;"],
+    ["START of something else is not START TRANSACTION", "SELECT 1;"],
+  ])("%s", (_label, sql) => {
+    expect(rejects(sql)).toBeUndefined();
+  });
+});
+
+describe("fails closed when the file cannot be tokenized", () => {
+  it.each([
+    ["unterminated string", "SELECT 'abc; COMMIT;"],
+    ["unterminated E-string", "SELECT E'abc\\'; COMMIT;"],
+    ["unterminated quoted identifier", 'SELECT "abc; COMMIT;'],
+    ["unterminated block comment", "SELECT 1; /* COMMIT;"],
+    ["unterminated nested comment", "SELECT 1; /* a /* b */ COMMIT;"],
+    ["unterminated dollar quote", "SELECT $$ COMMIT;"],
+  ])("%s", (_label, sql) => {
+    expect(rejects(sql)).toMatch(/could not be tokenized/);
+  });
+
+  it("rejects a file with only comments", () => {
+    expect(rejects("-- nothing\n/* here */")).toMatch(/contains no statements/);
+  });
+
+  it("rejects SQL-standard BEGIN ATOMIC bodies (documented, fails closed)", () => {
+    expect(
+      rejects("CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END;"),
+    ).toContain("(END)");
+  });
+});
+
+describe("topLevelStatements", () => {
+  it("splits on top-level semicolons only and blanks literals", () => {
+    const s = topLevelStatements("SELECT 'a;b' AS x; -- c;\nINSERT INTO t VALUES ($$;$$); SELECT 2");
+    expect(s.map((x) => x.keywords[0])).toEqual(["SELECT", "INSERT", "SELECT"]);
+    expect(s.map((x) => x.line)).toEqual([1, 2, 2]);
+  });
+
+  it("throws SqlLexError on unterminated input", () => {
+    expect(() => topLevelStatements("SELECT 'x")).toThrow(SqlLexError);
+  });
+
+  it("classifies keywords", () => {
+    expect(transactionControlKeyword(["START", "TRANSACTION"])).toBe("START TRANSACTION");
+    expect(transactionControlKeyword(["START"])).toBeUndefined();
+    expect(transactionControlKeyword(["PREPARE", "Q"])).toBeUndefined();
+    expect(transactionControlKeyword(["CREATE", "TABLE"])).toBeUndefined();
+  });
+});

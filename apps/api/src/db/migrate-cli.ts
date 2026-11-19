@@ -1,12 +1,12 @@
 /**
  * `pnpm --filter @ipo-stat/api db:migrate`: applies pending migrations to the
  * local database named by DATABASE_URL (loopback only, see env.ts).
- * Output contains versions and names only, never connection details.
+ * Output contains versions, file names and fixed messages only; never
+ * connection details or driver error text (F04).
  */
 import { ConfigError, parseDatabaseConfig } from "../config/env.ts";
 import { safeError } from "../logging/logger.ts";
-import { defaultMigrationsDirectory, migrate } from "./migrate.ts";
-import { closePool, createPool } from "./pool.ts";
+import { defaultMigrationsDirectory, migrate, MigrationError } from "./migrate.ts";
 
 async function run(): Promise<number> {
   let config;
@@ -19,13 +19,8 @@ async function run(): Promise<number> {
     }
     throw err;
   }
-  const pool = createPool(
-    { ...config, DB_POOL_MAX: 1 },
-    { warn: (obj, msg) => process.stderr.write(`${msg} ${JSON.stringify(obj)}\n`) },
-    "ipostat-migrate",
-  );
   try {
-    const result = await migrate(pool, defaultMigrationsDirectory());
+    const result = await migrate(config.database, defaultMigrationsDirectory());
     for (const m of result.applied) {
       process.stdout.write(`applied ${String(m.version).padStart(4, "0")}_${m.name}\n`);
     }
@@ -34,10 +29,11 @@ async function run(): Promise<number> {
     );
     return 0;
   } catch (err) {
-    process.stderr.write(`migration failed: ${safeError(err).message}\n`);
+    // MigrationError messages are templates built from validated file names,
+    // versions and SQLSTATE codes. Anything else is reported by type/code only.
+    const detail = err instanceof MigrationError ? err.message : JSON.stringify(safeError(err));
+    process.stderr.write(`migration failed: ${detail}\n`);
     return 1;
-  } finally {
-    await closePool(pool);
   }
 }
 

@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { buildApp, type AppHandle } from "../../src/app.ts";
 import { ServiceAuthenticator } from "../../src/http/service-auth.ts";
+import { pgClientConfig } from "../../src/db/connection.ts";
 
 /** A fresh synthetic token per call; never a real credential. */
 export function syntheticToken(): string {
@@ -16,8 +17,17 @@ export function syntheticToken(): string {
 /** Real pool against a loopback port nothing listens on (port 1). */
 export function unreachablePool(): pg.Pool {
   return new pg.Pool({
-    connectionString: "postgres://synthetic_user:synthetic-password-not-real@127.0.0.1:1/ipostat",
-    connectionTimeoutMillis: 500,
+    ...pgClientConfig(
+      { host: "127.0.0.1", port: 1, user: "synthetic_user", password: "synthetic-password-not-real", database: "ipostat" },
+      {
+        connectTimeoutMs: 500,
+        statementTimeoutMs: 1_000,
+        lockTimeoutMs: 500,
+        idleInTransactionTimeoutMs: 2_000,
+        queryTimeoutMs: 2_000,
+      },
+      "ipostat-unit",
+    ),
     max: 1,
   });
 }
