@@ -1,9 +1,9 @@
 # IPO STAT — proposed architecture
 
 Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`, `DECISIONS.md` Approval A01)  
-Architecture status: **PROPOSED baseline, PARTIALLY APPROVED for Stage 1 frontend-UI-shell scope** — a Next.js/TypeScript/Tailwind frontend workspace now exists (Milestone 1); no backend, database, or cache runtime exists or is authorized yet
+Architecture status: **PROPOSED baseline, PARTIALLY APPROVED for Stage 1 frontend-UI-shell scope** — a Next.js/TypeScript/Tailwind frontend workspace now exists (Milestone 1). **Approval A06 (2026-11-19)** authorizes only the Stage 2A.1 local backend foundation as an exception to the Stage 2 gate order: `apps/api` (Fastify, health endpoints, service-token authentication), a forward-only migration runner with no domain schema, and a loopback-only PostgreSQL 17 compose file for local development. No IPO domain schema, cache, provider connection, shared or deployed environment, or other backend runtime is authorized
 
-This proposal follows the owner's technology preferences. Framework versions, providers, libraries, deployment topology, and service-level targets remain undecided beyond what Approval A01 fixed for the Stage 1 frontend (Next.js, React, TypeScript, Tailwind, pnpm workspaces — see D12–D19). No backend packages or services should be initialized before a separate Stage 2 approval.
+This proposal follows the owner's technology preferences. Framework versions, providers, libraries, deployment topology, and service-level targets remain undecided beyond what Approval A01 fixed for the Stage 1 frontend (Next.js, React, TypeScript, Tailwind, pnpm workspaces — see D12–D19). No backend packages or services may be initialized beyond those A06 authorizes for Stage 2A.1 (fastify, zod, pg, @types/pg; local PostgreSQL 17) without a further, separate Stage 2 approval.
 
 ## Proposed system shape
 
@@ -51,7 +51,7 @@ Each module owns its domain model, use cases, persistence access, and public int
 
 ## Proposed directory structure
 
-Only the seven documentation files exist at Stage 0. The application paths below are a proposal, not directories created by this task.
+*Historical (Stage 0):* only the seven documentation files existed then. The paths below remain a proposal. What exists now is `apps/web`, `packages/contracts` and `packages/ui` (Stage 1), and `apps/api` and `database/migrations` (Stage 2A.1, A06); the backend modules listed below are not built.
 
 ```text
 IPO/

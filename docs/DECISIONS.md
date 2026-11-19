@@ -4,7 +4,8 @@ Project status: **STAGE 1 IN PROGRESS** (see `TASKS.md`)
 Baseline date: 2026-11-11 (Asia/Kolkata)  
 Product and architecture decisions: **PARTIALLY APPROVED — see Approval A01 below for D12–D21 and the stage reorder; D01 and D05–D11 remain PROPOSED and unapproved**  
 Delivery approvals: Milestone 1 accepted (A02); Milestone 2 authorized (A03) and accepted (A04); premium UI redesign authorized (A05), implemented, independently reviewed by Codex at `2ca4fc6` (1 MAJOR, 3 MINOR, no BLOCKER) and remediated; **Codex re-review approved `83c66d1`** (engineering approval, reported by the owner on 2026-11-13; the Codex report is not stored in this repository); **owner visual acceptance is still pending and no approval for it is recorded** (see `TASKS.md`).  
-Stage 2 planning (`docs/stage-2/`): **PROPOSED only; no Approval record exists**. Codex returned REQUEST CHANGES on `b2d1777` and again on `6a272cc`; the next revision awaits re-review. Decisions SD-01 to SD-17 are PENDING, and none is recorded in this register, except the partial, 2A.1-only approvals of SD-03, SD-04, SD-05, SD-06 and SD-12 under Approval A06 (2026-11-19).  
+Stage 2 planning (`docs/stage-2/`): **PROPOSED only; no Approval record exists**. Codex returned REQUEST CHANGES on `b2d1777` and again on `6a272cc`; the next revision awaits re-review. Decisions SD-01 to SD-17 are PENDING, and none is recorded in this register, except the partial, 2A.1-only approvals of SD-03, SD-04, SD-05, SD-06 and SD-12 under Approval A06 (2026-11-19).
+
 Stage 2A.1 backend foundation: **authorized (A06, 2026-11-19)** as a narrow exception ahead of G0. It covers no IPO domain tables, real data, providers, frontend integration or deployment
 
 ## Status and authority

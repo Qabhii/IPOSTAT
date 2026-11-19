@@ -1,6 +1,7 @@
 # IPO STAT — Claude Code instructions
 
-Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope only; see `docs/TASKS.md`)  
+Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope), plus only the **Stage 2A.1 local backend foundation** under Approval A06; see `docs/TASKS.md`
+
 Product and architecture approval: **PARTIALLY APPROVED** — see `docs/DECISIONS.md` Approval A01 for exactly what is approved (D12–D21 and the Stage 1 frontend-UI-shell scope); all other product/architecture decisions remain PROPOSED and unapproved
 
 You are the primary development engineer. OpenAI Codex is the architecture supervisor and independent reviewer, security auditor, and QA engineer. The human project owner is the final product and high-risk change approver.
@@ -15,9 +16,9 @@ Read `AGENTS.md` and the shared documents:
 4. `docs/TASKS.md`
 5. `docs/DECISIONS.md`
 
-Read the approved versions before implementation. Approval A01 authorizes only the defined Stage 1 frontend UI-shell scope recorded in `docs/DECISIONS.md` (D12–D21) and `docs/TASKS.md`; the rest of the baseline remains a proposal, not an approved implementation instruction. Future backend work, live data, real authentication, financial integrations, and deployment remain unapproved regardless of Stage 1's status. Check the approval record and assigned task; stop if either is missing or conflicts with the requested scope.
+Read the approved versions before implementation. Approval A01 authorizes only the defined Stage 1 frontend UI-shell scope recorded in `docs/DECISIONS.md` (D12–D21) and `docs/TASKS.md`; the rest of the baseline remains a proposal, not an approved implementation instruction. Backend work is unapproved except the narrow **Stage 2A.1 local backend foundation** authorized by **Approval A06** (2026-11-19, `docs/DECISIONS.md`) as an exception to the Stage 2 gate order: `apps/api` health endpoints, service-token authentication, environment validation, a bounded pool, secure logging and errors, graceful shutdown, and a forward-only migration runner with no domain schema, plus a loopback-only PostgreSQL 17 compose file. Data is synthetic and the service is local only. Stage 2A.2 and later milestones, IPO domain schema, live or provider data, real authentication, financial integrations, admin or comparison APIs, frontend integration, Redis or queues, installation of system software, and deployment remain unapproved. Check the approval record and assigned task; stop if either is missing or conflicts with the requested scope.
 
-Stage 0 authorized documentation only and is now closed (Approval A01, 2026-11-11). Stage 1 is approved, but strictly for the frontend UI-shell scope recorded in `docs/DECISIONS.md` (D20/D21) and `docs/TASKS.md` — synthetic/mocked data only, no real identity, storage, backend, or accounts. That approval does not extend to backend/database/cache work, external services, deployment, or real user data; each of those still requires its own separate owner approval exactly as before.
+Stage 0 authorized documentation only and is now closed (Approval A01, 2026-11-11). Stage 1 is approved, but strictly for the frontend UI-shell scope recorded in `docs/DECISIONS.md` (D20/D21) and `docs/TASKS.md` — synthetic/mocked data only, no real identity, storage, backend, or accounts. That approval does not extend to backend/database/cache work, external services, deployment, or real user data; each of those still requires its own separate owner approval exactly as before. The only such separate approval so far is A06, limited to the Stage 2A.1 backend foundation described above.
 
 ## Implementation workflow after approval
 

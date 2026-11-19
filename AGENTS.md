@@ -1,9 +1,11 @@
 # IPO STAT — agent governance
 
-Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope only)  
+Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope), plus only the **Stage 2A.1 local backend foundation** under Approval A06 (`docs/DECISIONS.md`)
+
 Baseline date: 2026-11-11 (Asia/Kolkata)  
 Product and architecture approval: **PARTIALLY APPROVED** — Approval A01 (`docs/DECISIONS.md`) covers D12–D21 and the Stage 1 frontend-UI-shell scope; all other product/architecture decisions remain PROPOSED and unapproved  
-Status notes (2026-11-13, not approvals): the premium UI redesign (A05) has **Codex engineering approval at `83c66d1`** as reported by the owner, and **owner visual acceptance is still pending**. The Stage 2 planning documents under `docs/stage-2/` are **PROPOSED only**: Codex returned REQUEST CHANGES on them twice (`b2d1777`, `6a272cc`), a third revision awaits re-review, and **no Stage 2 implementation, provider connection, runtime or real data is authorized**  
+Status notes (2026-11-13, not approvals): the premium UI redesign (A05) has **Codex engineering approval at `83c66d1`** as reported by the owner, and **owner visual acceptance is still pending**. The Stage 2 planning documents under `docs/stage-2/` are **PROPOSED only**: Codex returned REQUEST CHANGES on them twice (`b2d1777`, `6a272cc`), a third revision awaits re-review, and **no Stage 2 implementation, provider connection, runtime or real data is authorized**
+
 Status notes (2026-11-20, not approvals; supersede the Stage 2 sentence above where they differ): Codex reviewed Stage 2 planning Revision 3 (`43489db`) on 2026-11-17 with the verdict **REQUEST CHANGES**. **Approval A06 (2026-11-19, `docs/DECISIONS.md`)** is a narrow exception to the Stage 2 gate order. It authorizes only **Milestone 2A.1, the local backend foundation**: `apps/api` with health endpoints, service-token authentication, environment validation, a bounded pool, secure logging and errors, graceful shutdown, a forward-only migration runner with no domain tables, and a loopback-only PostgreSQL 17 compose file. Data is synthetic and the service is local only. 2A.1 was implemented, reviewed by Codex (REQUEST CHANGES, F01–F08), and is under owner-authorized targeted remediation. **Still not authorized:** Stage 2A.2 or any later milestone, IPO domain schema, real or provider data, external APIs, user authentication, admin endpoints, comparison APIs, frontend integration, Redis or queues, installation of system software, and any deployment. Each still needs the separate approvals recorded in `docs/DECISIONS.md` and `docs/stage-2/IMPLEMENTATION_PLAN.md`
 
 ## Authority and scope
