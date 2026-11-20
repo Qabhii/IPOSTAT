@@ -328,12 +328,18 @@ describe("F05: per-statement versus whole-file timeouts (real PostgreSQL 17)", (
     const err = await applyUnchecked(await withExtra(sql), {
       budget: { statementTimeoutMs: 600, lockTimeoutMs: 200, migrationTimeoutMs: 800, clientMarginMs: 1_000 },
     }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(Error);
+    // Verified on PostgreSQL 17.11 before asserting: transaction_timeout ends
+    // the session with FATAL SQLSTATE 25P04, which the runner reports.
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toContain("(SQLSTATE 25P04)");
+    expect(((err as Error).cause as { code?: string } | undefined)?.code).toBe("25P04");
     expect(await appliedVersions()).toEqual([1]);
     expect(await tableExists("ipostat_meta.whole_file")).toBe(false);
     expect(await lockIsFree()).toBe(true);
-    // Recovery with a sufficient whole-file budget.
-    const ok = await applyUnchecked(await withExtra(sql), { budget: { migrationTimeoutMs: 10_000 } });
+    // Recovery with a sufficient, coherent budget (statement <= whole file).
+    const ok = await applyUnchecked(await withExtra(sql), {
+      budget: { statementTimeoutMs: 5_000, lockTimeoutMs: 2_000, migrationTimeoutMs: 10_000 },
+    });
     expect(ok.applied.map((m) => m.name)).toEqual(["adversarial"]);
   });
 });
