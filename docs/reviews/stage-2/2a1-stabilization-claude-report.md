@@ -79,3 +79,7 @@ Not run: Playwright (no frontend file changed).
 - **Range for Codex: `386c202..HEAD` on `main`.** Commits: `4207654` and `4f27622` (R1), `0148246` (this pass, code and tests), and the documentation commit that carries this report.
 - Please verify specifically: the outcome semantics in `settleFailedMigration` / `verifyBackend`, that no path reports "rolled back" without the evidence described above, the canonical-text contract in `loadMigrations` and `applyMigrationFiles`, and the reachable limits of the F-C checks.
 - Claude does not mark this work independently reviewed or accepted.
+
+## 8. Addendum (2026-11-20, acceptance-review remediation)
+
+An acceptance review of `386c202..7945495` showed that two claims in this report were too broad. The F-A "verified from a control connection" outcome could be reported while the backend was still alive, because the backend identity was compared as text that depends on TimeZone and DateStyle (Finding 1). The F-C isolation covered settings only, not temp tables, prepared statements, cursors, LISTEN or extra advisory locks (Finding 2). Both are corrected in `02a9cef` and recorded in `docs/reviews/stage-2/2a1-acceptance-remediation-claude-report.md`. Sections 1 to 7 above are left as written.
