@@ -59,7 +59,38 @@
  *   only the per-statement client timeout) or drop the lock
  *   (pg_advisory_unlock_all()), and as superuser do anything the server
  *   allows. Migration files are trusted, reviewed source; see the pending R2
- *   item under A06 in docs/DECISIONS.md.
+ *   item under A06 in docs/DECISIONS.md. Since the stabilization pass, a
+ *   migration that leaves the execution limits changed, or that loses the
+ *   advisory lock, is detected BEFORE it is recorded and rolled back (F-C);
+ *   this does not stop it from running unbounded while it executes.
+ * - Canonical text (F-B): the SQL that is hashed is the SQL that is executed.
+ *   Files are normalised CRLF -> LF once, at load time (a lone CR is rejected
+ *   by the restrictive format); the checksum is SHA-256 of that text, which is
+ *   the same contract as before, so applied migrations still verify. A file
+ *   saved with LF or CRLF therefore has one checksum AND one meaning (a CRLF
+ *   inside a multi-line string literal used to be stored as CR+LF while the
+ *   checksum ignored it).
+ * - Session isolation (F-C): all migrations share one session, so before each
+ *   migration the runner issues RESET ALL (restoring the startup values, which
+ *   include the limits below) and verifies a settings snapshot against the
+ *   baseline taken right after connecting. Before a migration is recorded it
+ *   re-verifies statement_timeout, transaction_timeout, lock_timeout,
+ *   idle_in_transaction_session_timeout, client_connection_check_interval and
+ *   standard_conforming_strings, and that this session still holds the
+ *   migration advisory lock (pg_locks). A migration may therefore not change
+ *   those limits, even for itself.
+ * - Failure outcomes (F-A): a failure is reported as one of three states, and
+ *   "rolled back" is claimed only after it is established. rolled_back: the
+ *   server confirmed ROLLBACK, or the backend is gone and the migration is not
+ *   in history (checked from a separate control connection). termination_pending:
+ *   the backend was asked to terminate but is still alive at the recovery
+ *   deadline, so the lock may still be held. unknown: the outcome could not be
+ *   established. After a client-side timeout the runner does not queue a
+ *   ROLLBACK behind the stuck statement; it closes the socket, terminates the
+ *   backend through the control connection, and the session also starts with
+ *   client_connection_check_interval so an orphaned backend stops by itself.
+ * - Directory (F-E): every entry must be a regular file named NNNN_name.sql;
+ *   symlinks, subdirectories and dotfiles (including .DS_Store) are errors.
  * - No down migrations: a correction is a new forward migration.
  */
 import { createHash } from "node:crypto";
@@ -112,6 +143,10 @@ export interface MigrationBudget {
   lockTimeoutMs: number;
   /** Client-side margin above migrationTimeoutMs before the driver gives up. */
   clientMarginMs: number;
+  /** Server-side client_connection_check_interval (0 disables); lets an orphaned backend stop. */
+  connectionCheckIntervalMs: number;
+  /** How long to wait, after a failure, for the backend to be confirmed gone. */
+  recoveryWaitMs: number;
 }
 
 export const DEFAULT_MIGRATION_BUDGET: Readonly<MigrationBudget> = {
@@ -121,6 +156,8 @@ export const DEFAULT_MIGRATION_BUDGET: Readonly<MigrationBudget> = {
   migrationTimeoutMs: 120_000,
   lockTimeoutMs: 10_000,
   clientMarginMs: 5_000,
+  connectionCheckIntervalMs: 1_000,
+  recoveryWaitMs: 5_000,
 };
 
 /** Session timeouts derived from a validated budget. */
@@ -132,6 +169,7 @@ export function sessionTimeoutsFor(b: MigrationBudget) {
     transactionTimeoutMs: b.migrationTimeoutMs,
     lockTimeoutMs: b.lockTimeoutMs,
     idleInTransactionTimeoutMs: queryTimeoutMs,
+    clientConnectionCheckIntervalMs: b.connectionCheckIntervalMs,
     queryTimeoutMs,
   };
 }
@@ -143,10 +181,23 @@ export interface MigrateOptions {
   beforeCommit?: (migration: MigrationFile) => Promise<void>;
 }
 
+/**
+ * What is known about the database after a failed migration (F-A).
+ *   rolled_back          established: ROLLBACK confirmed, or backend gone and migration not in history
+ *   committed            the failure was client-side but the migration is in history
+ *   termination_pending  the backend has not ended yet; the rollback and lock release are still pending
+ *   unknown              could not be established
+ * Absent on errors raised before any migration transaction was open.
+ */
+export type MigrationOutcome = "rolled_back" | "committed" | "termination_pending" | "unknown";
+
 export class MigrationError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  readonly outcome: MigrationOutcome | undefined;
+
+  constructor(message: string, options?: { cause?: unknown; outcome?: MigrationOutcome }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = "MigrationError";
+    this.outcome = options?.outcome;
   }
 }
 
@@ -161,6 +212,8 @@ export function validateBudget(partial: Partial<MigrationBudget> = {}): Migratio
     migrationTimeoutMs: [100, 3_600_000],
     lockTimeoutMs: [50, 600_000],
     clientMarginMs: [1_000, 60_000],
+    connectionCheckIntervalMs: [0, 60_000],
+    recoveryWaitMs: [100, 60_000],
   };
   for (const [key, [min, max]] of Object.entries(bounds) as Array<[keyof MigrationBudget, [number, number]]>) {
     const value = b[key];
@@ -176,8 +229,18 @@ export function validateBudget(partial: Partial<MigrationBudget> = {}): Migratio
   return b;
 }
 
+/**
+ * The canonical text of a migration: CRLF normalised to LF. This is the text
+ * that is hashed AND executed (F-B). A lone CR is rejected earlier by
+ * assertRestrictedFormat, so after this step the text contains no CR.
+ */
+export function canonicalSql(raw: string): string {
+  return raw.replace(/\r\n/g, "\n");
+}
+
+/** SHA-256 of the canonical text. Idempotent on canonical input, so the contract is unchanged since 0001. */
 export function checksumOf(sql: string): string {
-  return createHash("sha256").update(sql.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+  return createHash("sha256").update(canonicalSql(sql), "utf8").digest("hex");
 }
 
 /**
@@ -284,17 +347,26 @@ export function assertNoTransactionControl(fileName: string, sql: string): void 
 }
 
 export async function loadMigrations(directory: string): Promise<MigrationFile[]> {
-  const entries = (await readdir(directory, { withFileTypes: true })).filter((e) => e.isFile());
+  const entries = await readdir(directory, { withFileTypes: true });
   const files: MigrationFile[] = [];
   for (const entry of entries) {
-    if (entry.name.startsWith(".")) continue;
+    // F-E: nothing is skipped silently. Symlinks and directories are not
+    // regular files; dotfiles (e.g. .DS_Store) do not match the name pattern.
+    if (!entry.isFile()) {
+      throw new MigrationError(
+        `Unexpected non-file entry in migrations directory: ${entry.name} (symlinks and directories are not allowed)`,
+      );
+    }
     const match = FILE_PATTERN.exec(entry.name);
     if (!match || match[1] === undefined || match[2] === undefined) {
       throw new MigrationError(`Unexpected file in migrations directory: ${entry.name}`);
     }
-    const sql = await readFile(path.join(directory, entry.name), "utf8");
-    if (sql.trim() === "") throw new MigrationError(`Migration ${entry.name} is empty`);
-    validateMigrationSql(entry.name, sql);
+    const raw = await readFile(path.join(directory, entry.name), "utf8");
+    if (raw.trim() === "") throw new MigrationError(`Migration ${entry.name} is empty`);
+    // Validate the raw bytes (a lone CR must be seen), then keep only the
+    // canonical text: it is what gets hashed and what gets executed (F-B).
+    validateMigrationSql(entry.name, raw);
+    const sql = canonicalSql(raw);
     files.push({
       version: Number(match[1]),
       name: match[2],
@@ -400,35 +472,251 @@ export async function migrate(
 export interface ApplyOptions extends MigrateOptions {
   /**
    * TEST SEAM ONLY. `false` skips the static checks (lexer and
-   * standard_conforming_strings scan) so adversarial integration tests can
-   * prove the server-side guards hold even if static validation were
-   * bypassed. migrate() and the CLI never set it.
+   * standard_conforming_strings scan, canonical-text check) so adversarial
+   * integration tests can prove the server-side guards hold even if static
+   * validation were bypassed. migrate() and the CLI never set it.
    */
   staticValidation?: boolean;
+  /**
+   * TEST SEAM ONLY. Skips pg_terminate_backend during failure recovery so a
+   * test can observe the termination_pending outcome. migrate() and the CLI
+   * never set it.
+   */
+  skipTerminationForTest?: boolean;
+  /**
+   * TEST SEAM ONLY. Points the failure-recovery control connection at another
+   * server (an unreachable one, in tests) to exercise the `unknown` outcome.
+   */
+  controlConnectionForTest?: PgConnection;
 }
 
 interface SessionState {
   version: number;
   scs: string;
+  pid: number;
+  backendStart: string;
 }
 
 async function sessionState(client: pg.Client): Promise<SessionState> {
-  const res = await client.query<{ version: number; scs: string }>(
-    "SELECT current_setting('server_version_num')::int AS version, current_setting('standard_conforming_strings') AS scs",
+  const res = await client.query<{ version: number; scs: string; pid: number; backend_start: string }>(
+    "SELECT current_setting('server_version_num')::int AS version, current_setting('standard_conforming_strings') AS scs, pg_backend_pid() AS pid, (SELECT backend_start::text FROM pg_stat_activity WHERE pid = pg_backend_pid()) AS backend_start",
     [],
   );
   const row = res.rows[0];
   if (!row) throw new MigrationError("Could not read the migration session state");
-  return row;
+  return { version: row.version, scs: row.scs, pid: row.pid, backendStart: row.backend_start };
+}
+
+/** Execution limits a migration may not change (F-C). pg_settings reports timeouts in ms. */
+const LIMIT_SETTINGS = [
+  "statement_timeout",
+  "transaction_timeout",
+  "lock_timeout",
+  "idle_in_transaction_session_timeout",
+  "client_connection_check_interval",
+] as const;
+
+/** Settings compared against the post-connect baseline after RESET ALL (F-C). */
+const SNAPSHOT_SETTINGS = [
+  ...LIMIT_SETTINGS,
+  "standard_conforming_strings",
+  "search_path",
+  "default_transaction_read_only",
+  "default_transaction_isolation",
+  "session_replication_role",
+  "check_function_bodies",
+  "row_security",
+] as const;
+
+function expectedLimits(b: MigrationBudget): Record<(typeof LIMIT_SETTINGS)[number], string> {
+  const t = sessionTimeoutsFor(b);
+  return {
+    statement_timeout: String(t.statementTimeoutMs),
+    transaction_timeout: String(t.transactionTimeoutMs),
+    lock_timeout: String(t.lockTimeoutMs),
+    idle_in_transaction_session_timeout: String(t.idleInTransactionTimeoutMs),
+    client_connection_check_interval: String(t.clientConnectionCheckIntervalMs),
+  };
+}
+
+async function settingsOf(client: pg.Client, names: readonly string[]): Promise<Record<string, string>> {
+  const res = await client.query<{ name: string; setting: string }>(
+    "SELECT name, setting FROM pg_settings WHERE name = ANY($1::text[])",
+    [[...names]],
+  );
+  return Object.fromEntries(res.rows.map((r) => [r.name, r.setting]));
+}
+
+/** Throws unless every guarded limit has its budgeted value; `subject` starts the message. */
+async function assertExecutionLimits(client: pg.Client, budget: MigrationBudget, subject: string): Promise<void> {
+  const actual = await settingsOf(client, LIMIT_SETTINGS);
+  const expected = expectedLimits(budget);
+  const changed = LIMIT_SETTINGS.filter((name) => actual[name] !== expected[name]);
+  if (changed.length > 0) {
+    throw new MigrationError(`${subject} execution limits differ from the migration budget (${changed.join(", ")})`);
+  }
+}
+
+/** Throws unless this session holds the migration advisory lock (granted, in pg_locks). */
+async function assertLockHeld(client: pg.Client, subject: string): Promise<void> {
+  const res = await client.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM pg_locks
+      WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() AND objsubid = 1
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+        AND classid::bigint = ($1::bigint >> 32) AND objid::bigint = ($1::bigint & 4294967295)`,
+    [MIGRATION_LOCK_KEY],
+  );
+  if ((res.rows[0]?.n ?? 0) < 1) {
+    throw new MigrationError(`${subject} the migration advisory lock is no longer held by this session`);
+  }
+}
+
+// ---- failure settlement (F-A) ---------------------------------------------
+
+interface Settlement {
+  outcome: MigrationOutcome;
+  /** How "rolled_back" was established. */
+  via?: "rollback-command" | "backend-gone";
+  detail: string;
+}
+
+/** Errors that mean the client side gave up or the connection is gone, so a queued ROLLBACK cannot run promptly. */
+const CLIENT_SIDE_FAILURE = /timeout|terminat|connection|ECONN|EPIPE|closed|not queryable/i;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** True only if the server answered ROLLBACK within `waitMs`. */
+async function rollbackConfirmed(client: pg.Client, waitMs: number): Promise<boolean> {
+  const attempt = client.query("ROLLBACK").then(
+    () => true,
+    () => false,
+  );
+  const bound = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), waitMs).unref());
+  return Promise.race([attempt, bound]);
+}
+
+/**
+ * After the failed session is closed: from a SEPARATE control connection,
+ * terminate the backend (unless the test seam says otherwise), wait up to
+ * recoveryWaitMs for it to disappear, then check the migration is not in
+ * history. Never claims more than it observed.
+ */
+async function verifyBackend(
+  connection: PgConnection,
+  session: SessionState,
+  version: number,
+  budget: MigrationBudget,
+  skipTermination: boolean,
+): Promise<Settlement> {
+  const control = new pg.Client(
+    pgClientConfig(
+      connection,
+      {
+        connectTimeoutMs: budget.connectTimeoutMs,
+        statementTimeoutMs: 5_000,
+        lockTimeoutMs: 1_000,
+        idleInTransactionTimeoutMs: 15_000,
+        queryTimeoutMs: 10_000,
+      },
+      "ipostat-migrate-control",
+    ),
+  );
+  control.on("error", () => undefined);
+  try {
+    await control.connect();
+  } catch (err) {
+    await closeSession(control, budget.connectTimeoutMs);
+    const code = sqlstateOf(err);
+    return {
+      outcome: "unknown",
+      detail: `the control connection could not be opened${code ? ` (SQLSTATE ${code})` : ""}`,
+    };
+  }
+  try {
+    const alive = async (): Promise<boolean> => {
+      const res = await control.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE pid = $1 AND backend_start::text = $2",
+        [session.pid, session.backendStart],
+      );
+      return (res.rows[0]?.n ?? 1) > 0;
+    };
+    if (!skipTermination && (await alive())) {
+      await control.query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = $1 AND backend_start::text = $2",
+        [session.pid, session.backendStart],
+      );
+    }
+    const deadline = Date.now() + budget.recoveryWaitMs;
+    while (await alive()) {
+      if (Date.now() >= deadline) {
+        return { outcome: "termination_pending", detail: `backend pid ${session.pid} is still running` };
+      }
+      await sleep(100);
+    }
+    const recorded = await control.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM ipostat_meta.schema_migrations WHERE version = $1",
+      [version],
+    );
+    if ((recorded.rows[0]?.n ?? 0) > 0) {
+      return { outcome: "committed", detail: "the migration is present in migration history" };
+    }
+    return { outcome: "rolled_back", via: "backend-gone", detail: "backend gone and migration not in history" };
+  } catch (err) {
+    const code = sqlstateOf(err);
+    return { outcome: "unknown", detail: `verification failed${code ? ` (SQLSTATE ${code})` : ""}` };
+  } finally {
+    await closeSession(control, budget.connectTimeoutMs);
+  }
+}
+
+async function settleFailedMigration(
+  client: pg.Client,
+  connection: PgConnection,
+  session: SessionState,
+  migration: MigrationFile,
+  err: unknown,
+  budget: MigrationBudget,
+  skipTermination: boolean,
+): Promise<Settlement> {
+  // Only DRIVER errors can mean "the connection is stuck or gone". The runner's
+  // own MigrationErrors (limit drift, lost lock...) are raised on a healthy
+  // connection, and their text may mention "timeout".
+  const text = err instanceof Error ? err.message : "";
+  const clientSide =
+    !(err instanceof MigrationError) && sqlstateOf(err) === undefined && CLIENT_SIDE_FAILURE.test(text);
+  if (!clientSide && (await rollbackConfirmed(client, Math.min(budget.recoveryWaitMs, 2_000)))) {
+    return { outcome: "rolled_back", via: "rollback-command", detail: "ROLLBACK confirmed by the server" };
+  }
+  // The connection is stuck or gone: do not queue anything behind it. Close it
+  // (destroying the socket if a statement is active), then establish the state.
+  await closeSession(client, budget.connectTimeoutMs);
+  return verifyBackend(connection, session, migration.version, budget, skipTermination);
+}
+
+function settlementSuffix(s: Settlement): string {
+  switch (s.outcome) {
+    case "rolled_back":
+      return s.via === "rollback-command"
+        ? "rolled back (ROLLBACK confirmed)"
+        : "rolled back (verified from a control connection: backend gone, lock released, migration not recorded)";
+    case "committed":
+      return "COMMITTED despite the failure (found in migration history); re-run to confirm";
+    case "termination_pending":
+      return `rollback PENDING: ${s.detail}; the migration lock may still be held, so re-run after the backend ends`;
+    case "unknown":
+      return `database outcome UNKNOWN (${s.detail}); check pg_stat_activity and ipostat_meta.schema_migrations before re-running`;
+  }
 }
 
 /**
  * Applies `files` (already loaded; normally from loadMigrations) in one
  * dedicated session. Server-side guards, independent of static validation:
- *   - PostgreSQL 17 and standard_conforming_strings=on, checked after connect;
- *   - per migration: the transaction id and standard_conforming_strings are
- *     re-checked after the file's SQL; a change stops the run and the
- *     migration is not recorded.
+ *   - PostgreSQL 17, standard_conforming_strings=on and the budgeted limits,
+ *     checked after connect (this snapshot is the session baseline);
+ *   - per migration: RESET ALL, then the session must equal the baseline and
+ *     hold the advisory lock; after the file's SQL, the transaction id,
+ *     standard_conforming_strings, the execution limits and the lock are
+ *     re-checked; any change stops the run and the migration is not recorded.
  */
 export async function applyMigrationFiles(
   connection: PgConnection,
@@ -441,7 +729,15 @@ export async function applyMigrationFiles(
     if (file.checksum !== checksumOf(file.sql)) {
       throw new MigrationError(`Checksum of ${file.fileName} does not match its SQL`);
     }
-    if (options.staticValidation !== false) validateMigrationSql(file.fileName, file.sql);
+    if (options.staticValidation !== false) {
+      // F-B: executed text must be the canonical text that was hashed.
+      if (file.sql.includes("\r")) {
+        throw new MigrationError(
+          `Migration ${file.fileName} is not canonical LF text; load it with loadMigrations() so the hashed text is the executed text`,
+        );
+      }
+      validateMigrationSql(file.fileName, file.sql);
+    }
   });
 
   const client = new pg.Client(
@@ -469,8 +765,11 @@ export async function applyMigrationFiles(
     if (state.scs !== "on") {
       throw new MigrationError("standard_conforming_strings is not on in the migration session; refusing to run");
     }
+    await assertExecutionLimits(client, budget, "The migration session started with different");
+    const baseline = await settingsOf(client, SNAPSHOT_SETTINGS);
 
     await acquireLock(client, budget.advisoryLockWaitMs);
+    await assertLockHeld(client, "After acquiring it,");
     await client.query(BOOTSTRAP_SQL);
 
     const appliedRows = await client.query<AppliedRow>(
@@ -484,6 +783,16 @@ export async function applyMigrationFiles(
 
     for (const migration of pending) {
       const started = Date.now();
+      // F-C: one migration must not carry session state into the next.
+      await client.query("RESET ALL");
+      const now = await settingsOf(client, SNAPSHOT_SETTINGS);
+      const drift = SNAPSHOT_SETTINGS.filter((name) => now[name] !== baseline[name]);
+      if (drift.length > 0) {
+        throw new MigrationError(
+          `Before ${migration.fileName}: session settings differ from the baseline after RESET ALL (${drift.join(", ")}); refusing to run`,
+        );
+      }
+      await assertLockHeld(client, `Before ${migration.fileName},`);
       await client.query("BEGIN");
       try {
         const xidBefore = await currentXid(client);
@@ -494,14 +803,15 @@ export async function applyMigrationFiles(
           if ((await currentXid(client)) !== xidBefore) {
             throw new MigrationError(
               `Migration ${migration.fileName} ended the runner's transaction at line ${statement.line}; it was NOT recorded and the database needs manual review`,
+              { outcome: "unknown" },
             );
           }
         }
         if ((await sessionState(client)).scs !== "on") {
-          throw new MigrationError(
-            `Migration ${migration.fileName} changed standard_conforming_strings; it was rolled back and NOT recorded`,
-          );
+          throw new MigrationError(`Migration ${migration.fileName} changed standard_conforming_strings; it will not be recorded`);
         }
+        await assertExecutionLimits(client, budget, `Migration ${migration.fileName} changed the session:`);
+        await assertLockHeld(client, `After ${migration.fileName} ran,`);
         if (options.beforeCommit) await options.beforeCommit(migration);
         await client.query(
           "INSERT INTO ipostat_meta.schema_migrations (version, name, checksum, duration_ms) VALUES ($1, $2, $3, $4)",
@@ -509,13 +819,33 @@ export async function applyMigrationFiles(
         );
         await client.query("COMMIT");
       } catch (err) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        if (err instanceof MigrationError) throw err;
-        const code = sqlstateOf(err);
-        throw new MigrationError(
-          `Migration ${migration.fileName} failed and was rolled back${code ? ` (SQLSTATE ${code})` : ""}`,
-          { cause: err },
+        if (err instanceof MigrationError && err.outcome !== undefined) {
+          // The runner's own transaction was already ended by the file: nothing to settle.
+          await client.query("ROLLBACK").catch(() => undefined);
+          throw err;
+        }
+        const settlement = await settleFailedMigration(
+          client,
+          options.controlConnectionForTest ?? connection,
+          state,
+          migration,
+          err,
+          budget,
+          options.skipTerminationForTest === true,
         );
+        const code = sqlstateOf(err);
+        const codeText = code ? ` (SQLSTATE ${code})` : "";
+        if (err instanceof MigrationError) {
+          throw new MigrationError(`${err.message}; ${settlementSuffix(settlement)}`, {
+            cause: err.cause,
+            outcome: settlement.outcome,
+          });
+        }
+        const message =
+          settlement.outcome === "rolled_back" && settlement.via === "rollback-command"
+            ? `Migration ${migration.fileName} failed and was rolled back${codeText}`
+            : `Migration ${migration.fileName} failed; ${settlementSuffix(settlement)}${codeText}`;
+        throw new MigrationError(message, { cause: err, outcome: settlement.outcome });
       }
       result.applied.push({ version: migration.version, name: migration.name });
     }

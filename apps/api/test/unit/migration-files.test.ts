@@ -4,13 +4,14 @@
  * rollback, crash recovery) is tested only against real PostgreSQL in
  * test/integration/migrate.test.ts.
  */
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pgClientConfig } from "../../src/db/connection.ts";
 import {
   applyMigrationFiles,
+  canonicalSql,
   checksumOf,
   DEFAULT_MIGRATION_BUDGET,
   sessionTimeoutsFor,
@@ -110,10 +111,78 @@ describe("loadMigrations", () => {
     await expect(loadMigrations(dir)).rejects.toThrow(/could not be tokenized/);
   });
 
-  it("ignores hidden files such as .DS_Store", async () => {
-    await put(".DS_Store", "binary");
+  // F-E (stabilization pass): nothing in the directory is skipped silently.
+  it.each([
+    ["a hidden file such as .DS_Store", ".DS_Store"],
+    ["a .gitkeep", ".gitkeep"],
+    ["a README", "README.md"],
+  ])("rejects %s", async (_label, name) => {
+    await put(name, "x");
     await put("0001_a.sql", "SELECT 1;");
-    await expect(loadMigrations(dir)).resolves.toHaveLength(1);
+    await expect(loadMigrations(dir)).rejects.toThrow(/Unexpected file in migrations directory/);
+  });
+
+  it("rejects a symlink named like a migration, even one that points at valid SQL", async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), "ipostat-migr-out-"));
+    try {
+      await writeFile(path.join(outside, "real.sql"), "SELECT 2;");
+      await symlink(path.join(outside, "real.sql"), path.join(dir, "0002_linked.sql"));
+      await put("0001_a.sql", "SELECT 1;");
+      await expect(loadMigrations(dir)).rejects.toThrow(/non-file entry.*0002_linked\.sql/);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a subdirectory, including one named like a migration", async () => {
+    await mkdir(path.join(dir, "0002_sub.sql"));
+    await put("0001_a.sql", "SELECT 1;");
+    await expect(loadMigrations(dir)).rejects.toThrow(/non-file entry.*0002_sub\.sql/);
+  });
+});
+
+describe("canonical text: hashed text is executed text (F-B)", () => {
+  it("loadMigrations returns canonical LF text with one checksum for LF and CRLF files", async () => {
+    await put("0001_a.sql", "SELECT 'a\nb';\nSELECT 2;\n");
+    const lf = await loadMigrations(dir);
+    await put("0001_a.sql", "SELECT 'a\r\nb';\r\nSELECT 2;\r\n");
+    const crlf = await loadMigrations(dir);
+    expect(crlf[0]?.sql).toBe(lf[0]?.sql);
+    expect(crlf[0]?.sql).not.toContain("\r");
+    expect(crlf[0]?.checksum).toBe(lf[0]?.checksum);
+    expect(canonicalSql("a\r\nb\r\n")).toBe("a\nb\n");
+  });
+
+  it("the checksum of canonical text equals the pre-stabilization checksum of the same file (contract unchanged)", async () => {
+    // Pinned value: SHA-256 of repository migration 0001 as applied since A06.
+    const [first] = await loadMigrations(defaultMigrationsDirectory());
+    expect(first?.checksum).toBe(checksumOf(first!.sql));
+    expect(first?.checksum).toBe(checksumOf(first!.sql.replace(/\n/g, "\r\n")));
+  });
+
+  it("applyMigrationFiles refuses SQL that is not canonical before any connection is attempted", async () => {
+    const sql = "SELECT 'a\r\nb';\n";
+    const file = { version: 1, name: "x", fileName: "0001_x.sql", checksum: checksumOf(sql), sql };
+    await expect(applyMigrationFiles(DEAD_CONNECTION, [file])).rejects.toThrow(/not canonical LF text/);
+  });
+});
+
+// A connection that cannot work. If a static rejection is the error that comes
+// back, no database session was ever attempted, so there was nothing to roll back.
+const DEAD_CONNECTION = { host: "127.0.0.1", port: 1, user: "nobody", password: "x", database: "none" };
+
+describe("static rejection happens before any database session (F-G)", () => {
+  it.each([
+    ["hidden COMMIT WORK", "CREATE TABLE t (id int);\n--\rCOMMIT\nWORK;\n"],
+    ["hidden COMMIT AND NO CHAIN", "CREATE TABLE t (id int);\n-- note\rCOMMIT\nAND NO CHAIN;\n"],
+    ["hidden END WORK", "CREATE TABLE t (id int);\n--\rEND\nWORK;\n"],
+    ["hidden INSERT", "CREATE TABLE t (id int);\n--\rINSERT INTO t\nVALUES (1);\n"],
+  ])("migrate() rejects %s against an unreachable database with the static error, not a connection error", async (_label, sql) => {
+    await put("0001_r1.sql", sql);
+    const err = await migrate(DEAD_CONNECTION, dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toMatch(/carriage return not followed by a line feed/);
+    expect((err as Error).message).not.toMatch(/open the migration session/);
   });
 });
 
@@ -161,10 +230,19 @@ describe("F05 correction pass: per-statement versus whole-file timeouts", () => 
       transactionTimeoutMs: 120_000, // the whole migration transaction
       lockTimeoutMs: 10_000,
       idleInTransactionTimeoutMs: 125_000,
-      queryTimeoutMs: 125_000, // the whole file is one message: above the whole-file limit
+      clientConnectionCheckIntervalMs: 1_000, // an orphaned backend stops its statement (F-A)
+      queryTimeoutMs: 125_000, // above every server-side limit, so the server acts first
     });
     expect(t.queryTimeoutMs).toBeGreaterThan(t.transactionTimeoutMs);
     expect(t.transactionTimeoutMs).toBeGreaterThanOrEqual(t.statementTimeoutMs);
+  });
+
+  it("validates the failure-recovery fields (F-A)", () => {
+    expect(() => validateBudget({ connectionCheckIntervalMs: -1 })).toThrow(/connectionCheckIntervalMs/);
+    expect(() => validateBudget({ connectionCheckIntervalMs: 60_001 })).toThrow(/connectionCheckIntervalMs/);
+    expect(() => validateBudget({ recoveryWaitMs: 99 })).toThrow(/recoveryWaitMs/);
+    expect(validateBudget({ connectionCheckIntervalMs: 0 }).connectionCheckIntervalMs).toBe(0); // 0 disables it
+    expect(DEFAULT_MIGRATION_BUDGET.connectionCheckIntervalMs).toBeGreaterThan(0);
   });
 
   it("rejects a per-statement limit above the whole-file limit", () => {

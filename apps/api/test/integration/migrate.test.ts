@@ -5,6 +5,7 @@
  * with "BLOCKED" (never skips) if PostgreSQL 17 is not available; see
  * global-setup.ts.
  */
+import { createHash } from "node:crypto";
 import { readFile, rm, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -115,6 +116,7 @@ describe("migrate (real PostgreSQL 17)", () => {
     const err = await run(dir).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MigrationError);
     expect((err as Error).message).toContain("0002_broken.sql failed and was rolled back (SQLSTATE 42P01)");
+    expect((err as MigrationError).outcome).toBe("rolled_back"); // the server confirmed ROLLBACK
     expect(await appliedVersions()).toEqual([1]);
     expect(await tableExists("ipostat_meta.partial_table")).toBe(false);
     expect(await lockIsFree()).toBe(true);
@@ -237,7 +239,9 @@ describe("migrate (real PostgreSQL 17)", () => {
       }
       throw new Error("victim migration never started");
     });
-    expect(await running).toBeInstanceOf(Error);
+    const killed = await running;
+    expect(killed).toBeInstanceOf(MigrationError);
+    expect((killed as MigrationError).outcome).toBe("rolled_back"); // backend gone, not in history
     expect(await appliedVersions()).toEqual([1]);
     expect(await tableExists("ipostat_meta.killed")).toBe(false);
     expect(await lockIsFree()).toBe(true);
@@ -340,6 +344,8 @@ describe("F05: per-statement versus whole-file timeouts (real PostgreSQL 17)", (
     expect(err).toBeInstanceOf(MigrationError);
     expect((err as Error).message).toContain("(SQLSTATE 25P04)");
     expect(((err as Error).cause as { code?: string } | undefined)?.code).toBe("25P04");
+    // The session was ended by the server; the outcome is verified, not assumed.
+    expect((err as MigrationError).outcome).toBe("rolled_back");
     expect(await appliedVersions()).toEqual([1]);
     expect(await tableExists("ipostat_meta.whole_file")).toBe(false);
     expect(await lockIsFree()).toBe(true);
@@ -461,14 +467,19 @@ async function openTransactions(): Promise<number> {
 }
 
 describe("R1 production migrate(): CR comment boundaries (real PostgreSQL 17)", () => {
-  it.each(R1_PAYLOADS)("%s is rejected with no durable change, then a corrected file recovers", async (_label, sql) => {
+  // F-G: these are STATIC rejections. migrate() throws before it opens any
+  // database session, so there is no transaction to roll back and no lock to
+  // release; the "nothing durable / lock free" assertions below hold by
+  // construction. That no session is opened is proven without a database in
+  // test/unit/migration-files.test.ts ("static rejection happens before any
+  // database session"). Real rollback is tested in the F-A and F-C blocks.
+  it.each(R1_PAYLOADS)("%s: statically rejected (no session opened), database unchanged, corrected file applies", async (_label, sql) => {
     const dir = await baselinePlus(sql);
     expect(await appliedVersions()).toEqual([1]);
     const err = await migrate(db.connection, dir).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MigrationError);
     expect((err as Error).message).toMatch(/carriage return not followed by a line feed \(line 2\)/);
-    // No durable schema change, no migration-history change, nothing left in a
-    // transaction, lock released.
+    // Database unchanged (vacuous for a static rejection; see the comment above).
     expect(await tableExists("ipostat_meta.r1_proof")).toBe(false);
     expect(await tableExists("ipostat_meta.r1_after")).toBe(false);
     expect(await appliedVersions()).toEqual([1]);
@@ -507,16 +518,244 @@ describe("R1 production migrate(): CR comment boundaries (real PostgreSQL 17)", 
     expect(await lockIsFree()).toBe(true);
   });
 
-  it("test seam (static policy bypassed): the corrected lexer sends the hidden COMMIT as its own statement, so the transaction-id guard still stops the run", async () => {
+  it("test seam (static policy bypassed): the hidden COMMIT is sent as its own statement and commits; the transaction-id guard stops the run (not a rollback)", async () => {
     // With static validation off, the COMMIT really executes and the canary is
     // durable: this proves only that last-resort detection still works on the
     // corrected split. Static rejection above is the control that prevents it.
     const err = await applyUnchecked(await withExtra(R1_PAYLOADS[0]![1])).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MigrationError);
     expect((err as Error).message).toContain("ended the runner's transaction at line 2");
+    // The hidden COMMIT really ran: the canary is DURABLE. This is NOT a
+    // rollback; it shows that with static checks bypassed the server-side
+    // guards detect the commit but cannot undo it (F-G).
+    expect(await tableExists("ipostat_meta.r1_proof")).toBe(true);
     expect(await appliedVersions()).toEqual([1]);
     expect(await tableExists("ipostat_meta.r1_after")).toBe(false);
     expect(await openTransactions()).toBe(0);
+    expect(await lockIsFree()).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stabilization pass (self-review F-A, F-B, F-C). All on real PostgreSQL 17.
+// ---------------------------------------------------------------------------
+
+function customFile(version: number, name: string, sql: string): MigrationFile {
+  return { version, name, fileName: `${String(version).padStart(4, "0")}_${name}.sql`, checksum: checksumOf(sql), sql };
+}
+
+async function repoPlus(...extra: MigrationFile[]): Promise<MigrationFile[]> {
+  return [...(await loadMigrations(defaultMigrationsDirectory())), ...extra];
+}
+
+async function waitFor(condition: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await condition()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return false;
+}
+
+async function migrateBackends(): Promise<number> {
+  return onDatabase(db, async (c) => {
+    const res = await c.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND application_name = $2",
+      [db.name, "ipostat-migrate"],
+    );
+    return res.rows[0]?.n ?? -1;
+  });
+}
+
+/** Tight server-side budget: the client gives up after 300 + 1000 ms. */
+const SLOW_BUDGET = { statementTimeoutMs: 200, lockTimeoutMs: 100, migrationTimeoutMs: 300, clientMarginMs: 1_000 };
+/** A migration that defeats both server-side time limits, so only the client-side timeout can end it. */
+const DEFEAT_SERVER_LIMITS = "SET LOCAL statement_timeout = 0;\nSET LOCAL transaction_timeout = 0;\n";
+
+describe("F-A: client-side timeout recovery (real PostgreSQL 17)", () => {
+  it("terminates the stuck backend, verifies the outcome from a control connection, and the lock is free at once", async () => {
+    const dir = await migrationsDir();
+    await writeFile(
+      path.join(dir, "0002_fa_slow.sql"),
+      `CREATE TABLE ipostat_meta.fa_slow (id int);\n${DEFEAT_SERVER_LIMITS}SELECT pg_sleep(20);\n`,
+    );
+    const started = Date.now();
+    const err = await run(dir, { budget: SLOW_BUDGET }).catch((e: unknown) => e);
+    const elapsed = Date.now() - started;
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as MigrationError).outcome).toBe("rolled_back");
+    expect((err as Error).message).toContain("verified from a control connection");
+    // No unverified claim: this is not the "ROLLBACK confirmed" wording.
+    expect((err as Error).message).not.toContain("failed and was rolled back");
+    // Client timeout (1.3 s) plus control work: far below the 20 s statement.
+    expect(elapsed).toBeLessThan(6_000);
+    // Verified immediately, not after the statement would have finished.
+    expect(await lockIsFree()).toBe(true);
+    expect(await migrateBackends()).toBe(0);
+    expect(await tableExists("ipostat_meta.fa_slow")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+    // Retry after correcting the file.
+    await writeFile(path.join(dir, "0002_fa_slow.sql"), "CREATE TABLE ipostat_meta.fa_slow (id int);\n");
+    expect((await run(dir)).applied).toEqual([{ version: 2, name: "fa_slow" }]);
+  });
+
+  it("reports termination_pending, not rolled back, while the backend is still running; the lock recovers when it ends, and retry works", async () => {
+    // Test seam: skip pg_terminate_backend and the orphan check so the backend
+    // outlives the recovery deadline (delayed backend termination).
+    const slow = `CREATE TABLE ipostat_meta.fa_pending (id int);\n${DEFEAT_SERVER_LIMITS}SELECT pg_sleep(4);\n`;
+    const err = await applyMigrationFiles(db.connection, await repoPlus(customFile(2, "fa_pending", slow)), {
+      budget: { ...SLOW_BUDGET, connectionCheckIntervalMs: 0, recoveryWaitMs: 500 },
+      skipTerminationForTest: true,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as MigrationError).outcome).toBe("termination_pending");
+    expect((err as Error).message).toContain("PENDING");
+    expect((err as Error).message).not.toMatch(/was rolled back|rolled back \(/);
+    // While pending: the lock IS still held, and a retry gives up at its lock deadline.
+    expect(await lockIsFree()).toBe(false);
+    const fixed = await repoPlus(customFile(2, "fa_pending", "CREATE TABLE ipostat_meta.fa_pending (id int);\n"));
+    await expect(applyMigrationFiles(db.connection, fixed, { budget: { advisoryLockWaitMs: 300 } })).rejects.toThrow(
+      /Could not acquire the migration lock/,
+    );
+    // The orphaned backend ends once its statement finishes; PostgreSQL then rolls back and frees the lock.
+    expect(await waitFor(lockIsFree, 15_000)).toBe(true);
+    expect(await tableExists("ipostat_meta.fa_pending")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+    // Retry now succeeds.
+    expect((await applyMigrationFiles(db.connection, fixed)).applied).toEqual([{ version: 2, name: "fa_pending" }]);
+  });
+
+  it("reports unknown when the outcome cannot be established, and the orphan check still frees the lock", async () => {
+    const slow = `CREATE TABLE ipostat_meta.fa_unknown (id int);\n${DEFEAT_SERVER_LIMITS}SELECT pg_sleep(20);\n`;
+    const err = await applyMigrationFiles(db.connection, await repoPlus(customFile(2, "fa_unknown", slow)), {
+      budget: SLOW_BUDGET,
+      controlConnectionForTest: { ...db.connection, port: 1 }, // unreachable control connection
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as MigrationError).outcome).toBe("unknown");
+    expect((err as Error).message).toContain("UNKNOWN");
+    expect((err as Error).message).not.toMatch(/was rolled back|rolled back \(/);
+    // Second layer: client_connection_check_interval makes the orphaned backend stop its statement on its own.
+    expect(await waitFor(lockIsFree, 8_000)).toBe(true);
+    expect(await tableExists("ipostat_meta.fa_unknown")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+  });
+});
+
+describe("F-B: the hashed text is the executed text (real PostgreSQL 17)", () => {
+  it("LF and CRLF files with a multi-line string literal have one checksum and store identical data", async () => {
+    const lf = "CREATE TABLE ipostat_meta.fb_lit AS SELECT 'line one\nline two'::text AS v;\n";
+    const seen: Array<{ label: string; len: number; md5: string; checksum: string }> = [];
+    for (const [label, sql] of [
+      ["LF", lf],
+      ["CRLF", lf.replace(/\n/g, "\r\n")],
+    ] as const) {
+      const other = await createTempDatabase();
+      try {
+        const dir = await migrationsDir();
+        await writeFile(path.join(dir, "0002_fb_lit.sql"), sql);
+        await migrate(other.connection, dir);
+        const row = await onDatabase(other, (c) =>
+          c.query<{ len: number; md5: string }>("SELECT length(v) AS len, md5(v) AS md5 FROM ipostat_meta.fb_lit", []),
+        );
+        const stored = await onDatabase(other, (c) =>
+          c.query<{ checksum: string }>("SELECT checksum FROM ipostat_meta.schema_migrations WHERE version = 2", []),
+        );
+        seen.push({ label, len: row.rows[0]!.len, md5: row.rows[0]!.md5, checksum: stored.rows[0]!.checksum });
+      } finally {
+        await other.drop();
+      }
+    }
+    expect(seen[0]!.len).toBe(17); // "line one" LF "line two": no CR in the stored value
+    expect(seen[1]).toEqual({ ...seen[0]!, label: "CRLF" });
+  });
+
+  it("historical verification: applied migrations verify unchanged, re-saving with CRLF is not a change, a content change is", async () => {
+    const dir = await migrationsDir();
+    await run(dir);
+    const file = path.join(dir, "0001_foundation.sql");
+    const raw = await readFile(file, "utf8");
+    // The checksum contract is unchanged since A06: SHA-256 of the file with CRLF normalised to LF.
+    const independent = createHash("sha256").update(raw.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+    const stored = await onDatabase(db, (c) =>
+      c.query<{ checksum: string }>("SELECT checksum FROM ipostat_meta.schema_migrations WHERE version = 1", []),
+    );
+    expect(stored.rows[0]?.checksum).toBe(independent);
+    await writeFile(file, raw.replace(/\n/g, "\r\n"));
+    expect(await run(dir)).toEqual({ applied: [], alreadyApplied: 1 });
+    await writeFile(file, `${raw} `);
+    await expect(run(dir)).rejects.toThrow(/Checksum mismatch/);
+  });
+});
+
+describe("F-C: session-state isolation between migrations (real PostgreSQL 17)", () => {
+  it.each([
+    ["statement_timeout (plain SET)", "SET statement_timeout = 0;", "statement_timeout"],
+    ["transaction_timeout (SET LOCAL)", "SET LOCAL transaction_timeout = 0;", "transaction_timeout"],
+    ["lock_timeout (even a tighter value)", "SET LOCAL lock_timeout = 1;", "lock_timeout"],
+    ["idle_in_transaction_session_timeout", "SET idle_in_transaction_session_timeout = 0;", "idle_in_transaction_session_timeout"],
+    ["client_connection_check_interval", "SET client_connection_check_interval = 0;", "client_connection_check_interval"],
+  ])("migration N changing %s is rolled back and never recorded, so N+1 never runs weakened", async (_label, statement, name) => {
+    const dir = await migrationsDir();
+    await writeFile(path.join(dir, "0002_fc_change.sql"), `CREATE TABLE ipostat_meta.fc_change (id int);\n${statement}\n`);
+    await writeFile(path.join(dir, "0003_fc_next.sql"), "CREATE TABLE ipostat_meta.fc_next (id int);\n");
+    const err = await run(dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toMatch(new RegExp(`execution limits differ from the migration budget \\(.*${name}`));
+    expect((err as MigrationError).outcome).toBe("rolled_back");
+    expect((err as Error).message).toContain("ROLLBACK confirmed");
+    expect(await tableExists("ipostat_meta.fc_change")).toBe(false);
+    expect(await tableExists("ipostat_meta.fc_next")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await lockIsFree()).toBe(true);
+  });
+
+  it("session settings outside the guarded limits do not leak from migration 2 into migration 3 (RESET ALL)", async () => {
+    const dir = await migrationsDir();
+    await writeFile(
+      path.join(dir, "0002_fc_leak.sql"),
+      "SET search_path = pg_catalog;\nSET default_transaction_read_only = on;\n",
+    );
+    // If either setting leaked, migration 3 would fail: read-only transaction, or an unqualified name resolving elsewhere.
+    await writeFile(
+      path.join(dir, "0003_fc_observe.sql"),
+      "CREATE TABLE ipostat_meta.fc_observe AS SELECT current_setting('search_path') AS sp, current_setting('default_transaction_read_only') AS ro;\n",
+    );
+    expect((await run(dir)).applied.map((m) => m.name)).toEqual(["foundation", "fc_leak", "fc_observe"]);
+    const seen = await onDatabase(db, (c) =>
+      c.query<{ sp: string; ro: string }>("SELECT sp, ro FROM ipostat_meta.fc_observe", []),
+    );
+    expect(seen.rows[0]).toEqual({ sp: '"$user", public', ro: "off" });
+  });
+
+  it("every migration runs with the budgeted limits and holds the migration lock", async () => {
+    const dir = await migrationsDir();
+    const probe = (table: string) =>
+      `CREATE TABLE ipostat_meta.${table} AS SELECT current_setting('statement_timeout') AS st, current_setting('transaction_timeout') AS tt, current_setting('lock_timeout') AS lt, (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()) AS locks;\n`;
+    await writeFile(path.join(dir, "0002_fc_seen_a.sql"), probe("fc_seen_a"));
+    await writeFile(path.join(dir, "0003_fc_seen_b.sql"), probe("fc_seen_b"));
+    await run(dir, { budget: { statementTimeoutMs: 1_500, lockTimeoutMs: 200, migrationTimeoutMs: 3_000 } });
+    for (const table of ["fc_seen_a", "fc_seen_b"]) {
+      const rows = await onDatabase(db, (c) =>
+        // eslint-disable-next-line no-restricted-syntax -- fixed table names from this test
+        c.query<{ st: string; tt: string; lt: string; locks: number }>(`SELECT st, tt, lt, locks FROM ipostat_meta.${table}`, []),
+      );
+      expect(rows.rows[0]).toEqual({ st: "1500ms", tt: "3s", lt: "200ms", locks: 1 });
+    }
+  });
+
+  it("pg_advisory_unlock_all() inside a migration is detected: rolled back, not recorded, lock free", async () => {
+    const dir = await migrationsDir();
+    await writeFile(
+      path.join(dir, "0002_fc_unlock.sql"),
+      "CREATE TABLE ipostat_meta.fc_unlock (id int);\nSELECT pg_advisory_unlock_all();\n",
+    );
+    const err = await run(dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toMatch(/advisory lock is no longer held/);
+    expect((err as MigrationError).outcome).toBe("rolled_back");
+    expect(await tableExists("ipostat_meta.fc_unlock")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
     expect(await lockIsFree()).toBe(true);
   });
 });

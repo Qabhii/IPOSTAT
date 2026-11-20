@@ -72,6 +72,14 @@ export interface PgTimeouts {
    */
   transactionTimeoutMs?: number;
   /**
+   * Optional PostgreSQL 14+ `client_connection_check_interval` in ms: while a
+   * statement runs, the backend polls the client socket at this interval and
+   * aborts the statement when the client has gone away. Without it, a backend
+   * whose client vanished keeps running its statement to the end (verified on
+   * PostgreSQL 17.11). Used by the migration runner (F-A, stabilization pass).
+   */
+  clientConnectionCheckIntervalMs?: number;
+  /**
    * Client-side backstop for one query message; must exceed every server-side
    * limit that can apply to that message, so the server always acts first.
    */
@@ -144,6 +152,9 @@ export function sessionOptions(t: PgTimeouts): string {
     `-c idle_in_transaction_session_timeout=${t.idleInTransactionTimeoutMs}`,
   ];
   if (t.transactionTimeoutMs !== undefined) options.push(`-c transaction_timeout=${t.transactionTimeoutMs}`);
+  if (t.clientConnectionCheckIntervalMs !== undefined) {
+    options.push(`-c client_connection_check_interval=${t.clientConnectionCheckIntervalMs}`);
+  }
   return options.join(" ");
 }
 

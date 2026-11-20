@@ -169,6 +169,13 @@ describe("F05 correction pass: whole-transaction timeout", () => {
     );
   });
 
+  it("adds client_connection_check_interval only when asked (migration session, F-A)", () => {
+    expect(sessionOptions(T)).not.toContain("client_connection_check_interval");
+    expect(sessionOptions({ ...T, clientConnectionCheckIntervalMs: 1_000 })).toContain(
+      "-c client_connection_check_interval=1000",
+    );
+  });
+
   it("requires the client-side timeout to exceed the whole-transaction timeout", () => {
     expect(() => pgClientConfig(CONN, { ...T, transactionTimeoutMs: 8_000, queryTimeoutMs: 7_000 }, "x")).toThrow(
       /exceed every server-side timeout/,
