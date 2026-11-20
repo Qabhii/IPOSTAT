@@ -70,24 +70,37 @@
  *   saved with LF or CRLF therefore has one checksum AND one meaning (a CRLF
  *   inside a multi-line string literal used to be stored as CR+LF while the
  *   checksum ignored it).
- * - Session isolation (F-C): all migrations share one session, so before each
- *   migration the runner issues RESET ALL (restoring the startup values, which
- *   include the limits below) and verifies a settings snapshot against the
- *   baseline taken right after connecting. Before a migration is recorded it
- *   re-verifies statement_timeout, transaction_timeout, lock_timeout,
- *   idle_in_transaction_session_timeout, client_connection_check_interval and
- *   standard_conforming_strings, and that this session still holds the
- *   migration advisory lock (pg_locks). A migration may therefore not change
- *   those limits, even for itself.
- * - Failure outcomes (F-A): a failure is reported as one of three states, and
- *   "rolled back" is claimed only after it is established. rolled_back: the
- *   server confirmed ROLLBACK, or the backend is gone and the migration is not
- *   in history (checked from a separate control connection). termination_pending:
- *   the backend was asked to terminate but is still alive at the recovery
- *   deadline, so the lock may still be held. unknown: the outcome could not be
- *   established. After a client-side timeout the runner does not queue a
- *   ROLLBACK behind the stuck statement; it closes the socket, terminates the
- *   backend through the control connection, and the session also starts with
+ * - Session isolation (F-C; acceptance-review Finding 2): all migrations
+ *   share one session, so before each migration the runner restores it to a
+ *   clean state: CLOSE ALL, SET SESSION AUTHORIZATION DEFAULT, RESET ALL,
+ *   DEALLOCATE ALL, UNLISTEN *, DISCARD PLANS, DISCARD TEMP, DISCARD
+ *   SEQUENCES (DISCARD ALL without pg_advisory_unlock_all), then releases
+ *   every advisory lock except the migration lock one level at a time (both
+ *   modes, both key forms). It then verifies there are no cursors, prepared
+ *   statements, LISTEN channels, temporary relations or other advisory locks,
+ *   that the session user is unchanged, and that a settings snapshot equals
+ *   the baseline taken right after connecting; otherwise it refuses to run.
+ *   Before a migration is recorded it re-verifies statement_timeout,
+ *   transaction_timeout, lock_timeout, idle_in_transaction_session_timeout,
+ *   client_connection_check_interval and standard_conforming_strings, and that
+ *   this session still holds the migration advisory lock (pg_locks). A
+ *   migration may therefore not change those limits, even for itself. Not
+ *   covered: effects that are not session state (rows, objects, sequence
+ *   values, NOTIFY already delivered) and anything a superuser can do outside
+ *   the session (R2).
+ * - Failure outcomes (F-A; acceptance-review Finding 1): a failure is reported
+ *   as rolled_back, committed, termination_pending or unknown, and a confirmed
+ *   outcome needs database evidence. rolled_back: the server confirmed
+ *   ROLLBACK and the migration is not in history (read on the same session);
+ *   or, from a separate control connection, the recorded backend is gone, the
+ *   migration is not in history, and no migration-lock row is held by that
+ *   backend. The backend is identified by pid AND start time, the start time
+ *   compared as exact numeric epoch seconds, so TimeZone or DateStyle defaults
+ *   cannot hide a live backend. A missing or ambiguous identity is unknown.
+ *   termination_pending: the backend is still alive at the recovery deadline,
+ *   so the lock may still be held. After a client-side timeout the runner does
+ *   not queue a ROLLBACK behind the stuck statement; it closes the socket,
+ *   terminates the identified backend, and the session also starts with
  *   client_connection_check_interval so an orphaned backend stops by itself.
  * - Directory (F-E): every entry must be a regular file named NNNN_name.sql;
  *   symlinks, subdirectories and dotfiles (including .DS_Store) are errors.
@@ -494,17 +507,24 @@ interface SessionState {
   version: number;
   scs: string;
   pid: number;
-  backendStart: string;
+  /**
+   * The backend's start time as exact epoch seconds (numeric text, e.g.
+   * "1763620000.123456"), or null if it was not visible. Together with the pid
+   * this identifies the backend. It is compared on the server as numeric, so
+   * neither TimeZone nor DateStyle of either session can change it
+   * (acceptance-review Finding 1: backend_start::text did).
+   */
+  backendStartEpoch: string | null;
 }
 
 async function sessionState(client: pg.Client): Promise<SessionState> {
-  const res = await client.query<{ version: number; scs: string; pid: number; backend_start: string }>(
-    "SELECT current_setting('server_version_num')::int AS version, current_setting('standard_conforming_strings') AS scs, pg_backend_pid() AS pid, (SELECT backend_start::text FROM pg_stat_activity WHERE pid = pg_backend_pid()) AS backend_start",
+  const res = await client.query<{ version: number; scs: string; pid: number; backend_start_epoch: string | null }>(
+    "SELECT current_setting('server_version_num')::int AS version, current_setting('standard_conforming_strings') AS scs, pg_backend_pid() AS pid, (SELECT extract(epoch FROM backend_start)::text FROM pg_stat_activity WHERE pid = pg_backend_pid()) AS backend_start_epoch",
     [],
   );
   const row = res.rows[0];
   if (!row) throw new MigrationError("Could not read the migration session state");
-  return { version: row.version, scs: row.scs, pid: row.pid, backendStart: row.backend_start };
+  return { version: row.version, scs: row.scs, pid: row.pid, backendStartEpoch: row.backend_start_epoch };
 }
 
 /** Execution limits a migration may not change (F-C). pg_settings reports timeouts in ms. */
@@ -571,6 +591,103 @@ async function assertLockHeld(client: pg.Client, subject: string): Promise<void>
   }
 }
 
+// ---- session isolation between migrations (F-C, Finding 2) ---------------
+
+/**
+ * The isolation contract: every migration starts in a session with no state
+ * left by an earlier migration. This is DISCARD ALL minus
+ * pg_advisory_unlock_all(), which would release the runner's migration lock;
+ * other advisory locks are released one by one instead. Each statement runs
+ * outside any transaction (DISCARD TEMP is not allowed inside one).
+ */
+const SESSION_RESET_STATEMENTS = [
+  "CLOSE ALL",
+  "SET SESSION AUTHORIZATION DEFAULT",
+  "RESET ALL",
+  "DEALLOCATE ALL",
+  "UNLISTEN *",
+  "DISCARD PLANS",
+  "DISCARD TEMP",
+  "DISCARD SEQUENCES",
+] as const;
+
+/**
+ * Releases ONE level of every advisory lock this session holds in this
+ * database, except the runner's migration lock (both modes, both key forms).
+ * Returns how many lock rows were found. pg_locks shows one row per lock
+ * regardless of how many times it was taken, so the caller repeats it.
+ * Keys are rebuilt as PostgreSQL stores them: a bigint key is
+ * (classid << 32) | objid with objsubid 1; an int pair is (classid, objid)
+ * with objsubid 2.
+ */
+const RELEASE_EXTRA_ADVISORY_LOCKS_SQL =
+  "SELECT count(*)::int AS n FROM (SELECT CASE " +
+  "WHEN objsubid = 1 AND mode = 'ExclusiveLock' THEN pg_advisory_unlock((classid::bigint << 32) | objid::bigint) " +
+  "WHEN objsubid = 1 AND mode = 'ShareLock' THEN pg_advisory_unlock_shared((classid::bigint << 32) | objid::bigint) " +
+  "WHEN objsubid = 2 AND mode = 'ExclusiveLock' THEN pg_advisory_unlock(classid::int4, objid::int4) " +
+  "WHEN objsubid = 2 AND mode = 'ShareLock' THEN pg_advisory_unlock_shared(classid::int4, objid::int4) " +
+  "END AS released FROM pg_locks " +
+  "WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() " +
+  "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) " +
+  "AND NOT (objsubid = 1 AND ((classid::bigint << 32) | objid::bigint) = $1::bigint)) AS released_locks";
+
+/** Bound on re-entrant lock levels released between two migrations. */
+const MAX_ADVISORY_RELEASE_PASSES = 1_000;
+
+/** Leftover non-setting state; all must be zero (and users unchanged) before a migration runs. */
+const SESSION_LEFTOVERS_SQL =
+  "SELECT (SELECT count(*) FROM pg_cursors WHERE name <> '')::int AS cursors, " +
+  "(SELECT count(*) FROM pg_prepared_statements)::int AS prepared, " +
+  "(SELECT count(*) FROM pg_listening_channels())::int AS listening, " +
+  "(SELECT count(*) FROM pg_class WHERE relnamespace = pg_my_temp_schema())::int AS temp_relations, " +
+  "(SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() " +
+  "AND NOT (objsubid = 1 AND ((classid::bigint << 32) | objid::bigint) = $1::bigint))::int AS other_advisory, " +
+  "session_user::text AS session_user, current_user::text AS current_user";
+
+interface SessionLeftovers {
+  cursors: number;
+  prepared: number;
+  listening: number;
+  temp_relations: number;
+  other_advisory: number;
+  session_user: string;
+  current_user: string;
+}
+
+async function sessionLeftovers(client: pg.Client): Promise<SessionLeftovers> {
+  const res = await client.query<SessionLeftovers>(SESSION_LEFTOVERS_SQL, [MIGRATION_LOCK_KEY]);
+  const row = res.rows[0];
+  if (!row) throw new MigrationError("Could not read the migration session's leftover state");
+  return row;
+}
+
+/**
+ * Resets the session to the isolation contract and verifies it. `baselineUser`
+ * is session_user right after connecting. Throws (before the migration runs)
+ * if anything is left.
+ */
+async function resetSessionForNextMigration(client: pg.Client, baselineUser: string, subject: string): Promise<void> {
+  for (const statement of SESSION_RESET_STATEMENTS) await client.query(statement);
+  for (let pass = 0; ; pass += 1) {
+    const res = await client.query<{ n: number }>(RELEASE_EXTRA_ADVISORY_LOCKS_SQL, [MIGRATION_LOCK_KEY]);
+    if ((res.rows[0]?.n ?? 0) === 0) break;
+    if (pass >= MAX_ADVISORY_RELEASE_PASSES) {
+      throw new MigrationError(`${subject} advisory locks taken by an earlier migration could not be released; refusing to run`);
+    }
+  }
+  const left = await sessionLeftovers(client);
+  const problems: string[] = [];
+  if (left.cursors > 0) problems.push(`cursors=${left.cursors}`);
+  if (left.prepared > 0) problems.push(`prepared statements=${left.prepared}`);
+  if (left.listening > 0) problems.push(`LISTEN channels=${left.listening}`);
+  if (left.temp_relations > 0) problems.push(`temporary relations=${left.temp_relations}`);
+  if (left.other_advisory > 0) problems.push(`other advisory locks=${left.other_advisory}`);
+  if (left.session_user !== baselineUser || left.current_user !== baselineUser) problems.push("session user changed");
+  if (problems.length > 0) {
+    throw new MigrationError(`${subject} session state left by an earlier migration could not be cleared (${problems.join(", ")}); refusing to run`);
+  }
+}
+
 // ---- failure settlement (F-A) ---------------------------------------------
 
 interface Settlement {
@@ -585,6 +702,18 @@ const CLIENT_SIDE_FAILURE = /timeout|terminat|connection|ECONN|EPIPE|closed|not 
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Whether `version` is in history, read on `client` within `waitMs`; undefined if it could not be read. */
+async function recordedOnSession(client: pg.Client, version: number, waitMs: number): Promise<boolean | undefined> {
+  const attempt = client
+    .query<{ n: number }>("SELECT count(*)::int AS n FROM ipostat_meta.schema_migrations WHERE version = $1", [version])
+    .then(
+      (res) => (res.rows[0]?.n ?? 0) > 0,
+      () => undefined,
+    );
+  const bound = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), waitMs).unref());
+  return Promise.race([attempt, bound]);
+}
+
 /** True only if the server answered ROLLBACK within `waitMs`. */
 async function rollbackConfirmed(client: pg.Client, waitMs: number): Promise<boolean> {
   const attempt = client.query("ROLLBACK").then(
@@ -595,11 +724,57 @@ async function rollbackConfirmed(client: pg.Client, waitMs: number): Promise<boo
   return Promise.race([attempt, bound]);
 }
 
+/** What the control connection can say about the failed session's backend. */
+export type BackendPresence = "alive" | "gone" | "ambiguous";
+
+/**
+ * Classifies the failed session's backend from pg_stat_activity rows for its
+ * pid (Finding 1). `sameStart` counts rows whose start time equals the
+ * recorded one (compared as numeric epoch on the server); `nullStart` counts
+ * rows whose start time is not visible. Anything that cannot be decided is
+ * "ambiguous", which the caller reports as an UNKNOWN outcome.
+ */
+export function classifyBackend(
+  identityKnown: boolean,
+  counts: { byPid: number; sameStart: number; nullStart: number },
+): BackendPresence {
+  if (!identityKnown) return "ambiguous";
+  if (counts.sameStart > 0) return "alive";
+  if (counts.nullStart > 0) return "ambiguous";
+  // No row for the pid, or the pid now belongs to a backend that started at a different time.
+  return "gone";
+}
+
+/** pg_stat_activity rows for `pid`, split by whether they are the recorded backend. */
+const BACKEND_PRESENCE_SQL =
+  "SELECT count(*)::int AS by_pid, " +
+  "count(*) FILTER (WHERE extract(epoch FROM backend_start) = $2::numeric)::int AS same_start, " +
+  "count(*) FILTER (WHERE backend_start IS NULL)::int AS null_start " +
+  "FROM pg_stat_activity WHERE pid = $1";
+
+/** Terminates only the recorded backend (pid AND start time). */
+const TERMINATE_BACKEND_SQL =
+  "SELECT pg_terminate_backend(pid) FROM pg_stat_activity " +
+  "WHERE pid = $1 AND extract(epoch FROM backend_start) = $2::numeric";
+
+/**
+ * Evidence required before a confirmed outcome (Finding 1, requirement 7):
+ * whether the migration is in history, and how many migration-lock rows are
+ * still held by the recorded backend (pid AND start time).
+ */
+const OUTCOME_EVIDENCE_SQL =
+  "SELECT (SELECT count(*) FROM ipostat_meta.schema_migrations WHERE version = $1)::int AS recorded, " +
+  "(SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid " +
+  "WHERE l.locktype = 'advisory' AND l.granted AND l.pid = $2 " +
+  "AND extract(epoch FROM a.backend_start) = $3::numeric " +
+  "AND l.objsubid = 1 AND ((l.classid::bigint << 32) | l.objid::bigint) = $4::bigint)::int AS lock_rows";
+
 /**
  * After the failed session is closed: from a SEPARATE control connection,
- * terminate the backend (unless the test seam says otherwise), wait up to
- * recoveryWaitMs for it to disappear, then check the migration is not in
- * history. Never claims more than it observed.
+ * find the recorded backend by pid AND start time, terminate it (unless the
+ * test seam says otherwise), wait up to recoveryWaitMs for it to disappear,
+ * then require evidence (not in history, no migration lock held by it) before
+ * reporting a confirmed outcome. Missing or ambiguous identity is UNKNOWN.
  */
 async function verifyBackend(
   connection: PgConnection,
@@ -608,6 +783,11 @@ async function verifyBackend(
   budget: MigrationBudget,
   skipTermination: boolean,
 ): Promise<Settlement> {
+  if (session.backendStartEpoch === null) {
+    // Without a start time the pid alone could name a different, newer backend.
+    return { outcome: "unknown", detail: "the failed session's backend identity was not recorded" };
+  }
+  const identity = session.backendStartEpoch;
   const control = new pg.Client(
     pgClientConfig(
       connection,
@@ -633,34 +813,51 @@ async function verifyBackend(
     };
   }
   try {
-    const alive = async (): Promise<boolean> => {
-      const res = await control.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE pid = $1 AND backend_start::text = $2",
-        [session.pid, session.backendStart],
-      );
-      return (res.rows[0]?.n ?? 1) > 0;
+    const presence = async (): Promise<BackendPresence> => {
+      const res = await control.query<{ by_pid: number; same_start: number; null_start: number }>(BACKEND_PRESENCE_SQL, [
+        session.pid,
+        identity,
+      ]);
+      const row = res.rows[0];
+      if (!row) return "ambiguous";
+      return classifyBackend(true, { byPid: row.by_pid, sameStart: row.same_start, nullStart: row.null_start });
     };
-    if (!skipTermination && (await alive())) {
-      await control.query(
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = $1 AND backend_start::text = $2",
-        [session.pid, session.backendStart],
-      );
+    let state = await presence();
+    if (state === "alive" && !skipTermination) {
+      await control.query(TERMINATE_BACKEND_SQL, [session.pid, identity]);
     }
     const deadline = Date.now() + budget.recoveryWaitMs;
-    while (await alive()) {
+    for (;;) {
+      if (state === "ambiguous") {
+        return { outcome: "unknown", detail: `backend pid ${session.pid} could not be identified unambiguously` };
+      }
+      if (state === "gone") break;
       if (Date.now() >= deadline) {
         return { outcome: "termination_pending", detail: `backend pid ${session.pid} is still running` };
       }
       await sleep(100);
+      state = await presence();
     }
-    const recorded = await control.query<{ n: number }>(
-      "SELECT count(*)::int AS n FROM ipostat_meta.schema_migrations WHERE version = $1",
-      [version],
-    );
-    if ((recorded.rows[0]?.n ?? 0) > 0) {
+    const evidence = await control.query<{ recorded: number; lock_rows: number }>(OUTCOME_EVIDENCE_SQL, [
+      version,
+      session.pid,
+      identity,
+      MIGRATION_LOCK_KEY,
+    ]);
+    const row = evidence.rows[0];
+    if (!row) return { outcome: "unknown", detail: "outcome evidence could not be read" };
+    if (row.lock_rows > 0) {
+      // Contradiction: "gone" but its lock is still listed. Do not guess.
+      return { outcome: "unknown", detail: `the migration lock is still listed for backend pid ${session.pid}` };
+    }
+    if (row.recorded > 0) {
       return { outcome: "committed", detail: "the migration is present in migration history" };
     }
-    return { outcome: "rolled_back", via: "backend-gone", detail: "backend gone and migration not in history" };
+    return {
+      outcome: "rolled_back",
+      via: "backend-gone",
+      detail: "backend gone, migration not in history, no migration lock held by it",
+    };
   } catch (err) {
     const code = sqlstateOf(err);
     return { outcome: "unknown", detail: `verification failed${code ? ` (SQLSTATE ${code})` : ""}` };
@@ -685,7 +882,17 @@ async function settleFailedMigration(
   const clientSide =
     !(err instanceof MigrationError) && sqlstateOf(err) === undefined && CLIENT_SIDE_FAILURE.test(text);
   if (!clientSide && (await rollbackConfirmed(client, Math.min(budget.recoveryWaitMs, 2_000)))) {
-    return { outcome: "rolled_back", via: "rollback-command", detail: "ROLLBACK confirmed by the server" };
+    // Evidence on the same, still-healthy session: the migration is not in
+    // history. The runner's migration lock is still held by this session and
+    // is released when the session closes; that is not claimed here.
+    const recorded = await recordedOnSession(client, migration.version, Math.min(budget.recoveryWaitMs, 2_000));
+    if (recorded === false) {
+      return { outcome: "rolled_back", via: "rollback-command", detail: "ROLLBACK confirmed by the server" };
+    }
+    if (recorded === true) {
+      return { outcome: "committed", detail: "the migration is present in migration history" };
+    }
+    // Could not read history on this session: establish the state from outside.
   }
   // The connection is stuck or gone: do not queue anything behind it. Close it
   // (destroying the socket if a statement is active), then establish the state.
@@ -698,7 +905,7 @@ function settlementSuffix(s: Settlement): string {
     case "rolled_back":
       return s.via === "rollback-command"
         ? "rolled back (ROLLBACK confirmed)"
-        : "rolled back (verified from a control connection: backend gone, lock released, migration not recorded)";
+        : "rolled back (verified from a control connection: backend gone, migration not in history, no migration lock held by it)";
     case "committed":
       return "COMMITTED despite the failure (found in migration history); re-run to confirm";
     case "termination_pending":
@@ -767,6 +974,7 @@ export async function applyMigrationFiles(
     }
     await assertExecutionLimits(client, budget, "The migration session started with different");
     const baseline = await settingsOf(client, SNAPSHOT_SETTINGS);
+    const baselineUser = (await sessionLeftovers(client)).session_user;
 
     await acquireLock(client, budget.advisoryLockWaitMs);
     await assertLockHeld(client, "After acquiring it,");
@@ -783,8 +991,10 @@ export async function applyMigrationFiles(
 
     for (const migration of pending) {
       const started = Date.now();
-      // F-C: one migration must not carry session state into the next.
-      await client.query("RESET ALL");
+      // F-C / Finding 2: one migration must not carry session state into the
+      // next: settings, cursors, prepared statements, LISTEN, temp objects,
+      // sequence state and advisory locks other than the migration lock.
+      await resetSessionForNextMigration(client, baselineUser, `Before ${migration.fileName}:`);
       const now = await settingsOf(client, SNAPSHOT_SETTINGS);
       const drift = SNAPSHOT_SETTINGS.filter((name) => now[name] !== baseline[name]);
       if (drift.length > 0) {

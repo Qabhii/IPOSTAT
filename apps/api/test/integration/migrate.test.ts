@@ -759,3 +759,99 @@ describe("F-C: session-state isolation between migrations (real PostgreSQL 17)",
     expect(await lockIsFree()).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Acceptance-review remediation (Finding 1 MAJOR, Finding 2 MINOR).
+// ---------------------------------------------------------------------------
+
+describe("Finding 1: backend identity survives TimeZone/DateStyle changes (real PostgreSQL 17)", () => {
+  // Migration 2 changes the defaults that NEW sessions (the control
+  // connection) will get. The runner session keeps its own. At 7945495 the
+  // identity was compared as backend_start::text, which renders differently
+  // under the new defaults, so the control connection did not find the live
+  // backend and reported "rolled back, backend gone" while it was still running.
+  it.each([
+    [
+      "ALTER DATABASE ... SET timezone",
+      "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET timezone = %L', current_database(), 'Asia/Kolkata'); END $$;\n",
+    ],
+    [
+      "ALTER ROLE ... IN DATABASE ... SET datestyle and timezone",
+      "DO $$ BEGIN\n" +
+        "  EXECUTE format('ALTER ROLE %I IN DATABASE %I SET datestyle = %L', current_user, current_database(), 'SQL, DMY');\n" +
+        "  EXECUTE format('ALTER ROLE %I IN DATABASE %I SET timezone = %L', current_user, current_database(), 'America/St_Johns');\n" +
+        "END $$;\n",
+    ],
+  ])("%s, then a client timeout: the live backend is found, terminated and verified gone", async (_label, changeDefaults) => {
+    const dir = await migrationsDir();
+    await writeFile(path.join(dir, "0002_f1_defaults.sql"), changeDefaults);
+    await writeFile(
+      path.join(dir, "0003_f1_slow.sql"),
+      `CREATE TABLE ipostat_meta.f1_slow (id int);\n${DEFEAT_SERVER_LIMITS}SELECT pg_sleep(20);\n`,
+    );
+    const started = Date.now();
+    // connectionCheckIntervalMs 0: the orphan check cannot end the backend, so
+    // only identity-matched termination can make the claims below true.
+    const err = await run(dir, { budget: { ...SLOW_BUDGET, connectionCheckIntervalMs: 0 } }).catch((e: unknown) => e);
+    const elapsed = Date.now() - started;
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as MigrationError).outcome).toBe("rolled_back");
+    expect((err as Error).message).toContain("verified from a control connection");
+    // The claim must be TRUE at the moment it is made:
+    expect(await migrateBackends()).toBe(0);
+    expect(await lockIsFree()).toBe(true);
+    expect(await tableExists("ipostat_meta.f1_slow")).toBe(false);
+    expect(await appliedVersions()).toEqual([1, 2]);
+    expect(elapsed).toBeLessThan(6_000);
+    // Retry after correcting the file.
+    await writeFile(path.join(dir, "0003_f1_slow.sql"), "CREATE TABLE ipostat_meta.f1_slow (id int);\n");
+    expect((await run(dir)).applied).toEqual([{ version: 3, name: "f1_slow" }]);
+  });
+});
+
+describe("Finding 2: non-setting session state does not cross migrations (real PostgreSQL 17)", () => {
+  it("temp tables, prepared statements, held cursors, LISTEN, sequence state and extra advisory locks from migration 2 are gone in migration 3; the migration lock is kept", async () => {
+    const dir = await migrationsDir();
+    await writeFile(
+      path.join(dir, "0002_iso_leftovers.sql"),
+      "CREATE TEMP TABLE leak_t (v int) ON COMMIT PRESERVE ROWS;\n" +
+        "INSERT INTO leak_t VALUES (7);\n" +
+        "PREPARE leak_p AS SELECT 1;\n" +
+        "DECLARE leak_c CURSOR WITH HOLD FOR SELECT 1;\n" +
+        "LISTEN leak_channel;\n" +
+        "SELECT pg_advisory_lock(424242);\n" +
+        "SELECT pg_advisory_lock(424242);\n" + // re-entrant: held twice
+        "SELECT pg_advisory_lock(-5);\n" + // negative bigint key
+        "SELECT pg_advisory_lock_shared(7, 8);\n" + // two-int key, shared mode
+        "SELECT pg_advisory_xact_lock(99);\n" + // transaction-level: ends at COMMIT, must not be rejected
+        "CREATE SEQUENCE ipostat_meta.iso_seq;\n" +
+        "SELECT nextval('ipostat_meta.iso_seq');\n",
+    );
+    await writeFile(
+      path.join(dir, "0003_iso_observe.sql"),
+      "CREATE TABLE ipostat_meta.iso_seen AS SELECT\n" +
+        "  (SELECT count(*) FROM pg_cursors WHERE name <> '')::int AS cursors,\n" +
+        "  (SELECT count(*) FROM pg_prepared_statements)::int AS prepared,\n" +
+        "  (SELECT count(*) FROM pg_listening_channels())::int AS listening,\n" +
+        "  (SELECT count(*) FROM pg_class WHERE relnamespace = pg_my_temp_schema())::int AS temp_relations,\n" +
+        "  to_regclass('pg_temp.leak_t') IS NULL AS temp_table_gone,\n" +
+        "  (SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid())::int AS advisory_locks;\n" +
+        "DO $$ BEGIN\n" +
+        "  PERFORM currval('ipostat_meta.iso_seq');\n" +
+        "  RAISE EXCEPTION 'currval leaked into the next migration';\n" +
+        "EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;\n" +
+        "END $$;\n",
+    );
+    expect((await run(dir)).applied.map((m) => m.name)).toEqual(["foundation", "iso_leftovers", "iso_observe"]);
+    const seen = await onDatabase(db, (c) => c.query("SELECT * FROM ipostat_meta.iso_seen", []));
+    expect(seen.rows[0]).toEqual({
+      cursors: 0,
+      prepared: 0,
+      listening: 0,
+      temp_relations: 0,
+      temp_table_gone: true,
+      advisory_locks: 1, // only the runner's migration lock
+    });
+    expect(await lockIsFree()).toBe(true);
+  });
+});
