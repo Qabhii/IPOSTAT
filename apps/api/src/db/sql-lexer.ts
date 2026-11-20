@@ -37,6 +37,13 @@ export interface TopLevelStatement {
   line: number;
   /** Leading words of the statement, upper-cased, comments and literals removed (at most 3). */
   keywords: string[];
+  /** The statement's raw source text, without its terminating semicolon. */
+  text: string;
+  /**
+   * Lexical forms used by the statement that the restrictive migration format
+   * rejects: "escape-string" (E'...') and "unicode-escape" (U&'...' or U&"...").
+   */
+  forms: string[];
 }
 
 const IDENT_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
@@ -54,13 +61,27 @@ export function topLevelStatements(sql: string): TopLevelStatement[] {
   let line = 1;
   let i = 0;
   const n = sql.length;
+  // Raw-text bookkeeping for the statement being scanned.
+  let start = 0;
+  let sawToken = false; // any code or literal, i.e. more than comments and whitespace
+  let forms = new Set<string>();
 
-  const flush = () => {
-    const words = current.trim().split(/\s+/).filter(Boolean);
-    if (words.length > 0) {
-      statements.push({ line: currentLine, keywords: words.slice(0, 3).map((w) => w.toUpperCase()) });
+  // A statement is emitted when it contains anything besides comments and
+  // whitespace, even if that is only a literal, so nothing is ever silently
+  // dropped: such text is still sent to (and rejected by) the server.
+  const flush = (end: number) => {
+    if (sawToken) {
+      const words = current.trim().split(/\s+/).filter(Boolean);
+      statements.push({
+        line: currentLine,
+        keywords: words.slice(0, 3).map((w) => w.toUpperCase()),
+        text: sql.slice(start, end),
+        forms: [...forms],
+      });
     }
     current = "";
+    sawToken = false;
+    forms = new Set();
   };
 
   const advance = (to: number) => {
@@ -105,8 +126,11 @@ export function topLevelStatements(sql: string): TopLevelStatement[] {
 
     // 'string' or E'escape string' (prefix letter already consumed as a word char)
     if (ch === "'") {
+      sawToken = true;
       const prefix = previousWord(current);
       const escapeString = /^[eE]$/.test(prefix);
+      if (escapeString) forms.add("escape-string");
+      if (/[uU]&$/.test(current)) forms.add("unicode-escape");
       let k = i + 1;
       for (;;) {
         if (k >= n) throw new SqlLexError(`Unterminated string literal starting on line ${line}`);
@@ -130,6 +154,8 @@ export function topLevelStatements(sql: string): TopLevelStatement[] {
 
     // "quoted identifier"
     if (ch === '"') {
+      sawToken = true;
+      if (/[uU]&$/.test(current)) forms.add("unicode-escape");
       let k = i + 1;
       for (;;) {
         if (k >= n) throw new SqlLexError(`Unterminated quoted identifier starting on line ${line}`);
@@ -154,6 +180,7 @@ export function topLevelStatements(sql: string): TopLevelStatement[] {
         const tag = match[0];
         const close = sql.indexOf(tag, i + tag.length);
         if (close === -1) throw new SqlLexError(`Unterminated dollar-quoted string starting on line ${line}`);
+        sawToken = true;
         advance(close + tag.length);
         current += " ";
         continue;
@@ -161,15 +188,18 @@ export function topLevelStatements(sql: string): TopLevelStatement[] {
     }
 
     if (ch === ";") {
+      const end = i;
       advance(i + 1);
-      flush();
+      flush(end);
+      start = i;
       continue;
     }
 
+    if (!/\s/.test(ch)) sawToken = true;
     current += ch;
     advance(i + 1);
   }
-  flush();
+  flush(n);
   return statements;
 }
 

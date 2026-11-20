@@ -276,11 +276,17 @@ describe("F02 adversarial: server-side guards without static validation (real Po
     ["ROLLBACK mid-file", "CREATE TABLE ipostat_meta.adv_a (id int); ROLLBACK; CREATE TABLE ipostat_meta.adv_b (id int);"],
     ["COMMIT then BEGIN", "CREATE TABLE ipostat_meta.adv_a (id int); COMMIT; BEGIN; CREATE TABLE ipostat_meta.adv_b (id int);"],
   ])("%s is detected and the migration is not recorded", async (_label, sql) => {
+    // Static policy is deliberately bypassed here, so the injected statement
+    // DOES run: adv_a can become durable. That is why static rejection plus
+    // server-enforced single-statement messages are the primary controls; this
+    // test proves only the last-resort detection, which stops immediately.
     const err = await applyUnchecked(await withExtra(sql)).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MigrationError);
     expect((err as Error).message).toContain("ended the runner's transaction");
     expect(await appliedVersions()).toEqual([1]);
     expect(await lockIsFree()).toBe(true);
+    // Nothing after the injected statement was executed.
+    expect(await tableExists("ipostat_meta.adv_b")).toBe(false);
   });
 
   it("a dynamically built set_config turning standard_conforming_strings off is detected and rolled back", async () => {
@@ -341,5 +347,84 @@ describe("F05: per-statement versus whole-file timeouts (real PostgreSQL 17)", (
       budget: { statementTimeoutMs: 5_000, lockTimeoutMs: 2_000, migrationTimeoutMs: 10_000 },
     });
     expect(ok.applied.map((m) => m.name)).toEqual(["adversarial"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A06 targeted remediation of F02 (MAJOR): continued E-string bypass.
+// Reproduced at a744775 on PostgreSQL 17.11 through production migrate(): the
+// file passed static validation, the server executed a hidden COMMIT, and the
+// table below was durably committed although the migration was not recorded.
+// ---------------------------------------------------------------------------
+
+const CONTINUED_E_STRING_BYPASS =
+  "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\n" +
+  "SELECT E'a'\n" +
+  "'\\' ; SELECT 1 ; ' ; COMMIT; SELECT 'x\n" +
+  "' ; -- '\n";
+
+/** Applies the repository migrations, then returns a migrations dir with `sql` added as 0002. */
+async function baselinePlus(sql: string): Promise<string> {
+  const dir = await migrationsDir();
+  await migrate(db.connection, dir);
+  await writeFile(path.join(dir, "0002_candidate.sql"), sql);
+  return dir;
+}
+
+describe("F02 production migrate(): rejected SQL leaves no durable change (real PostgreSQL 17)", () => {
+  it.each([
+    ["the reproduced continued E-string bypass", CONTINUED_E_STRING_BYPASS, /backslash/],
+    ["COMMIT after a statement on the same line", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int); COMMIT;", /\(COMMIT\)/],
+    ["ROLLBACK on a later line", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\n\nROLLBACK;\n", /\(ROLLBACK\)/],
+    ["COMMIT then BEGIN", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\nCOMMIT; BEGIN;\n", /\(COMMIT\)/],
+    ["COMMIT after a block comment", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int); /* x */ COMMIT;", /\(COMMIT\)/],
+    ["backslash-quote before COMMIT", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\nSELECT 'a\\'; COMMIT; --'\n", /backslash/],
+    ["escape-string without backslash", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\nSELECT E'a';\n", /escape-string literal/],
+    ["Unicode-escape string", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\nSELECT U&'a';\n", /Unicode-escape/],
+    ["non-ASCII character", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\n-- café\n", /outside printable ASCII/],
+    ["standard_conforming_strings change", "CREATE TABLE ipostat_meta.f02_bypass_proof (id int);\nSET standard_conforming_strings = off;\n", /standard_conforming_strings/],
+  ])("%s", async (_label, sql, message) => {
+    const dir = await baselinePlus(sql);
+    expect(await appliedVersions()).toEqual([1]);
+    const err = await migrate(db.connection, dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toMatch(message);
+    // No durable table, no migration-history change, lock released.
+    expect(await tableExists("ipostat_meta.f02_bypass_proof")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await lockIsFree()).toBe(true);
+  });
+
+  it("applies an allowed multiline file with tricky quoting and comments atomically and literally", async () => {
+    const sql =
+      "-- comment with ; and 'quotes' and COMMIT;\n" +
+      "CREATE TABLE ipostat_meta.f02_allowed (\n" +
+      "  id int, /* nested /* ; ROLLBACK; */ comment */\n" +
+      "  note text\n" +
+      ");\n" +
+      "INSERT INTO ipostat_meta.f02_allowed VALUES (1, 'COMMIT; ROLLBACK; it''s');\n" +
+      "INSERT INTO ipostat_meta.f02_allowed VALUES (2, 'line one'\n'line two');\n" +
+      "DO $body$ BEGIN PERFORM 1; RAISE NOTICE 'BEGIN; COMMIT;'; END $body$;\n";
+    const dir = await baselinePlus(sql);
+    expect((await migrate(db.connection, dir)).applied).toEqual([{ version: 2, name: "candidate" }]);
+    expect(await appliedVersions()).toEqual([1, 2]);
+    const rows = await onDatabase(db, (c) =>
+      c.query<{ id: number; note: string }>("SELECT id, note FROM ipostat_meta.f02_allowed ORDER BY id", []),
+    );
+    expect(rows.rows).toEqual([
+      { id: 1, note: "COMMIT; ROLLBACK; it's" },
+      { id: 2, note: "line oneline two" },
+    ]);
+  });
+
+  it("server-enforced boundaries: with static policy bypassed (test seam), the same payload is still atomic", async () => {
+    const err = await applyUnchecked(await withExtra(CONTINUED_E_STRING_BYPASS)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    // The lexer's chunk holds more than one server statement / an unterminated
+    // literal, so PostgreSQL refuses it inside the open transaction.
+    expect((err as Error).message).toContain("(SQLSTATE 42601)");
+    expect(await tableExists("ipostat_meta.f02_bypass_proof")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await lockIsFree()).toBe(true);
   });
 });

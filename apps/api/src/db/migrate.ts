@@ -9,13 +9,27 @@
  * - Checksum: SHA-256 of the file with CRLF normalised to LF. An applied
  *   migration whose file changed, was renamed or was deleted stops the run
  *   before anything is applied.
+ * - Restrictive migration format (F02, A06 targeted remediation): a file may
+ *   contain only printable ASCII, tab, LF and CR; NO backslash anywhere; and
+ *   no escape-string (E'...') or Unicode-escape (U&'...', U&"...") forms.
+ *   Backslashes are the only place where PostgreSQL's string semantics
+ *   differ between standard strings, E-strings and E-string continuations,
+ *   so with them excluded the lexer and the server read quotes identically.
+ *   Anything outside the format is rejected before the database is touched.
  * - Transaction control (F02): every file is tokenized by a SQL-aware lexer
  *   (sql-lexer.ts); any TOP-LEVEL BEGIN, COMMIT, ROLLBACK, ABORT, END,
  *   START TRANSACTION, SAVEPOINT, RELEASE, PREPARE TRANSACTION or CALL is
- *   rejected wherever it appears. As a second, independent guard, the runner
- *   reads the transaction id before and after a migration's SQL; a change
- *   means the file ended the runner's transaction, and the run stops without
- *   recording the migration.
+ *   rejected wherever it appears.
+ * - Server-enforced statement boundaries (F02): each statement is sent as its
+ *   OWN extended-protocol message. PostgreSQL refuses an extended-protocol
+ *   message containing more than one statement (SQLSTATE 42601), so if the
+ *   lexer ever split a file differently from the server, the result is an
+ *   error inside the open transaction and a rollback, never a hidden
+ *   transaction-control statement. The lexer decides only what is sent; the
+ *   server decides what each message means.
+ * - Last-resort detection: the runner reads the transaction id after EVERY
+ *   statement; a change stops the run immediately without recording the
+ *   migration.
  * - Concurrency: a session-level pg_advisory_lock serialises runners. A runner
  *   that cannot get the lock before its deadline fails without applying
  *   anything. The lock is released on completion and, if the session dies, by
@@ -45,7 +59,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
 import { pgClientConfig, type PgConnection } from "./connection.ts";
-import { SqlLexError, topLevelStatements, transactionControlKeyword } from "./sql-lexer.ts";
+import { SqlLexError, topLevelStatements, transactionControlKeyword, type TopLevelStatement } from "./sql-lexer.ts";
 
 /** Arbitrary fixed key for pg_advisory_lock; namespaced to this project. */
 export const MIGRATION_LOCK_KEY = 4_247_190_001;
@@ -175,7 +189,55 @@ export function assertNoStringSemanticsChange(fileName: string, sql: string): vo
 /** All static checks applied to a migration file before any database work. */
 export function validateMigrationSql(fileName: string, sql: string): void {
   assertNoStringSemanticsChange(fileName, sql);
+  assertRestrictedFormat(fileName, sql);
   assertNoTransactionControl(fileName, sql);
+}
+
+/** Allowed characters: printable ASCII (0x20-0x7E), tab, LF and CR. */
+const ALLOWED_CHARACTERS = /^[\t\n\r\x20-\x7E]*$/;
+
+/**
+ * The restrictive, auditable migration format (F02). Rejected before any
+ * database work:
+ *   - any character outside printable ASCII, tab, LF and CR (reported by
+ *     line, never echoed);
+ *   - any backslash, anywhere (literal, identifier, comment or code);
+ *   - escape-string literals (E'...') and Unicode-escape forms (U&'...',
+ *     U&"...").
+ */
+export function assertRestrictedFormat(fileName: string, sql: string): void {
+  if (!ALLOWED_CHARACTERS.test(sql)) {
+    const line = sql.split("\n").findIndex((l) => !ALLOWED_CHARACTERS.test(l)) + 1;
+    throw new MigrationError(
+      `Migration ${fileName} contains a character outside printable ASCII, tab and newline (line ${line})`,
+    );
+  }
+  const backslashAt = sql.indexOf("\\");
+  if (backslashAt !== -1) {
+    const line = sql.slice(0, backslashAt).split("\n").length;
+    throw new MigrationError(`Migration ${fileName} contains a backslash (line ${line}); backslashes are not allowed`);
+  }
+  let statements: TopLevelStatement[];
+  try {
+    statements = topLevelStatements(sql);
+  } catch (err) {
+    if (err instanceof SqlLexError) {
+      throw new MigrationError(`Migration ${fileName} could not be tokenized: ${err.message}`);
+    }
+    throw err;
+  }
+  for (const statement of statements) {
+    if (statement.forms.includes("escape-string")) {
+      throw new MigrationError(
+        `Migration ${fileName} uses an escape-string literal (E'...') on line ${statement.line}; not allowed`,
+      );
+    }
+    if (statement.forms.includes("unicode-escape")) {
+      throw new MigrationError(
+        `Migration ${fileName} uses a Unicode-escape form (U&) on line ${statement.line}; not allowed`,
+      );
+    }
+  }
 }
 
 /** Rejects files whose top-level statements would end or split the runner's transaction. */
@@ -404,12 +466,15 @@ export async function applyMigrationFiles(
       await client.query("BEGIN");
       try {
         const xidBefore = await currentXid(client);
-        // Simple-query protocol (no parameters) so a file may hold several statements.
-        await client.query(migration.sql);
-        if ((await currentXid(client)) !== xidBefore) {
-          throw new MigrationError(
-            `Migration ${migration.fileName} ended the runner's transaction; it was NOT recorded and the database needs manual review`,
-          );
+        for (const statement of statementsForExecution(migration)) {
+          // One statement per extended-protocol message: the server refuses a
+          // message holding more than one statement (42601).
+          await client.query(extendedQuery(statement.text));
+          if ((await currentXid(client)) !== xidBefore) {
+            throw new MigrationError(
+              `Migration ${migration.fileName} ended the runner's transaction at line ${statement.line}; it was NOT recorded and the database needs manual review`,
+            );
+          }
         }
         if ((await sessionState(client)).scs !== "on") {
           throw new MigrationError(
@@ -438,6 +503,32 @@ export async function applyMigrationFiles(
   } finally {
     await closeSession(client, budget.connectTimeoutMs);
   }
+}
+
+/**
+ * The statements of a migration in execution order. Tokenizing is repeated
+ * here (not trusted from loadMigrations) so the test seam's files are split
+ * the same way. A file that cannot be tokenized is never executed.
+ */
+function statementsForExecution(migration: MigrationFile): TopLevelStatement[] {
+  try {
+    return topLevelStatements(migration.sql);
+  } catch (err) {
+    if (err instanceof SqlLexError) {
+      throw new MigrationError(`Migration ${migration.fileName} could not be tokenized: ${err.message}`);
+    }
+    throw err;
+  }
+}
+
+/**
+ * An extended-protocol query with no parameters. `queryMode` is supported by
+ * pg 8.23.1 (lib/query.js) but absent from @types/pg 8.23.1, hence the local
+ * type.
+ */
+function extendedQuery(text: string): pg.QueryConfig {
+  const config: pg.QueryConfig & { queryMode: "extended" } = { text, queryMode: "extended" };
+  return config;
 }
 
 /** Path of the repository's migration directory, resolved from this file. */
