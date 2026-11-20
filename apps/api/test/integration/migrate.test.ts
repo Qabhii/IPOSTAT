@@ -1,8 +1,9 @@
 /**
  * Migration runner against real PostgreSQL 17 (owner conditions under A06:
  * concurrency, checksum, rollback and failure-recovery tests; Codex F02/F05:
- * transaction integrity and timeout budgets). BLOCKED until PostgreSQL 17 is
- * available; see global-setup.ts.
+ * transaction integrity and timeout budgets; R1: CR comment boundaries). Fails
+ * with "BLOCKED" (never skips) if PostgreSQL 17 is not available; see
+ * global-setup.ts.
  */
 import { readFile, rm, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -425,6 +426,97 @@ describe("F02 production migrate(): rejected SQL leaves no durable change (real 
     expect((err as Error).message).toContain("(SQLSTATE 42601)");
     expect(await tableExists("ipostat_meta.f02_bypass_proof")).toBe(false);
     expect(await appliedVersions()).toEqual([1]);
+    expect(await lockIsFree()).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A06 targeted remediation of R1 (MAJOR): comment-termination disagreement.
+// PostgreSQL ends a `--` comment at CR or LF (scan.l: non_newline = [^\n\r]);
+// the lexer at 386c202 ended it at LF only. `--\rCOMMIT\nWORK;` was therefore
+// "a comment, then WORK" to the lexer but the single statement COMMIT WORK to
+// the server, which commits the migration's earlier DDL before the
+// transaction-id check can stop the run. Fix: the lexer ends comments at CR
+// or LF, and the restrictive format rejects any CR not followed by LF.
+// ---------------------------------------------------------------------------
+
+const R1_CANARY = "CREATE TABLE ipostat_meta.r1_proof (id int);\n";
+
+const R1_PAYLOADS: Array<[string, string]> = [
+  ["hidden COMMIT WORK", `${R1_CANARY}--\rCOMMIT\nWORK;\nCREATE TABLE ipostat_meta.r1_after (id int);\n`],
+  ["hidden COMMIT AND NO CHAIN", `${R1_CANARY}-- note\rCOMMIT\nAND NO CHAIN;\nCREATE TABLE ipostat_meta.r1_after (id int);\n`],
+  ["hidden END WORK", `${R1_CANARY}--\rEND\nWORK;\nCREATE TABLE ipostat_meta.r1_after (id int);\n`],
+  ["hidden INSERT", `${R1_CANARY}--\rINSERT INTO ipostat_meta.r1_proof\nVALUES (1);\n`],
+];
+
+/** Sessions on the temp database still inside a transaction (an un-rolled-back runner would show here). */
+async function openTransactions(): Promise<number> {
+  return onDatabase(db, async (c) => {
+    const res = await c.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid() AND xact_start IS NOT NULL",
+      [db.name],
+    );
+    return res.rows[0]?.n ?? -1;
+  });
+}
+
+describe("R1 production migrate(): CR comment boundaries (real PostgreSQL 17)", () => {
+  it.each(R1_PAYLOADS)("%s is rejected with no durable change, then a corrected file recovers", async (_label, sql) => {
+    const dir = await baselinePlus(sql);
+    expect(await appliedVersions()).toEqual([1]);
+    const err = await migrate(db.connection, dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toMatch(/carriage return not followed by a line feed \(line 2\)/);
+    // No durable schema change, no migration-history change, nothing left in a
+    // transaction, lock released.
+    expect(await tableExists("ipostat_meta.r1_proof")).toBe(false);
+    expect(await tableExists("ipostat_meta.r1_after")).toBe(false);
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await openTransactions()).toBe(0);
+    expect(await lockIsFree()).toBe(true);
+    // Recovery: the corrected file (lone CR replaced by CRLF) applies, and the
+    // payload text after the comment is now visibly code to every reader.
+    await writeFile(path.join(dir, "0002_candidate.sql"), `${R1_CANARY}-- corrected\r\n`);
+    expect((await migrate(db.connection, dir)).applied).toEqual([{ version: 2, name: "candidate" }]);
+    expect(await appliedVersions()).toEqual([1, 2]);
+    expect(await tableExists("ipostat_meta.r1_proof")).toBe(true);
+    expect(await lockIsFree()).toBe(true);
+  });
+
+  it("normal CRLF control: a CRLF file with comments applies atomically and literally", async () => {
+    const sql =
+      "-- header; COMMIT;\r\n" +
+      "CREATE TABLE ipostat_meta.r1_crlf (\r\n" +
+      "  id int, -- trailing comment; END WORK;\r\n" +
+      "  note text\r\n" +
+      ");\r\n" +
+      "INSERT INTO ipostat_meta.r1_crlf\r\n" +
+      "VALUES (1, 'a; COMMIT');\r\n";
+    const dir = await baselinePlus(sql);
+    expect((await migrate(db.connection, dir)).applied).toEqual([{ version: 2, name: "candidate" }]);
+    expect(await appliedVersions()).toEqual([1, 2]);
+    const rows = await onDatabase(db, (c) =>
+      c.query<{ id: number; note: string }>("SELECT id, note FROM ipostat_meta.r1_crlf ORDER BY id", []),
+    );
+    expect(rows.rows).toEqual([{ id: 1, note: "a; COMMIT" }]);
+    // The checksum is the CRLF-normalised one, so an LF re-save is not a change.
+    const stored = await onDatabase(db, (c) =>
+      c.query<{ checksum: string }>("SELECT checksum FROM ipostat_meta.schema_migrations WHERE version = 2", []),
+    );
+    expect(stored.rows[0]?.checksum).toBe(checksumOf(sql.replace(/\r\n/g, "\n")));
+    expect(await lockIsFree()).toBe(true);
+  });
+
+  it("test seam (static policy bypassed): the corrected lexer sends the hidden COMMIT as its own statement, so the transaction-id guard still stops the run", async () => {
+    // With static validation off, the COMMIT really executes and the canary is
+    // durable: this proves only that last-resort detection still works on the
+    // corrected split. Static rejection above is the control that prevents it.
+    const err = await applyUnchecked(await withExtra(R1_PAYLOADS[0]![1])).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MigrationError);
+    expect((err as Error).message).toContain("ended the runner's transaction at line 2");
+    expect(await appliedVersions()).toEqual([1]);
+    expect(await tableExists("ipostat_meta.r1_after")).toBe(false);
+    expect(await openTransactions()).toBe(0);
     expect(await lockIsFree()).toBe(true);
   });
 });

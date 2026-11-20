@@ -139,3 +139,29 @@ describe("statement texts sent to the server, one per message", () => {
     expect(s[0]?.text).toBe("SELECT 'a;b', \"c;d\" /* ; */ , $$e;f$$");
   });
 });
+
+describe("restrictive format: CR only as part of CRLF (R1)", () => {
+  it.each([
+    ["hidden COMMIT WORK", "CREATE TABLE t (id int);\n--\rCOMMIT\nWORK;\n", 2],
+    ["hidden COMMIT AND NO CHAIN", "CREATE TABLE t (id int);\n-- note\rCOMMIT\nAND NO CHAIN;\n", 2],
+    ["hidden END WORK", "CREATE TABLE t (id int);\n--\rEND\nWORK;\n", 2],
+    ["hidden INSERT", "CREATE TABLE t (id int);\n--\rINSERT INTO t\nVALUES (1);\n", 2],
+    ["lone CR as the first character", "\rSELECT 1;", 1],
+    ["lone CR at end of file", "SELECT 1;\r", 1],
+    ["CR CR LF", "SELECT 1;\r\r\nSELECT 2;", 1],
+    ["lone CR inside a string literal", "SELECT 'a\rb';", 1],
+    ["lone CR inside a block comment", "/* a\rb */ SELECT 1;", 1],
+  ])("rejects %s and reports the line", (_label, sql, line) => {
+    expect(verdict(sql)).toBe(
+      `Migration 0002_t.sql contains a carriage return not followed by a line feed (line ${line}); use LF or CRLF line endings`,
+    );
+  });
+
+  it.each([
+    ["CRLF throughout", "-- note; COMMIT;\r\nCREATE TABLE t (id int);\r\nINSERT INTO t\r\nVALUES (1);\r\n"],
+    ["mixed LF and CRLF", "-- note\nCREATE TABLE t (id int);\r\n-- x\r\nSELECT 1;\n"],
+    ["CRLF inside a string literal", "SELECT 'a\r\nb';\r\n"],
+  ])("accepts %s", (_label, sql) => {
+    expect(verdict(sql)).toBe("accepted");
+  });
+});

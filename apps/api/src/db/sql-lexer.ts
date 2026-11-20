@@ -7,7 +7,8 @@
  * (`CREATE TABLE t (id int); COMMIT;`). A line-start regex cannot do that.
  *
  * It recognizes, and skips the contents of:
- *   -- line comments and nested slash-star block comments
+ *   -- line comments (ended by CR or LF, as in PostgreSQL) and nested
+ *     slash-star block comments
  *   'standard strings' with '' escapes (standard_conforming_strings = on,
  *     the PostgreSQL default since 9.1), including U&'...' and B'...'/X'...'
  *   E'escape strings' with backslash escapes
@@ -95,10 +96,13 @@ export function topLevelStatements(sql: string): TopLevelStatement[] {
 
     if (current.trim() === "" && !/\s/.test(ch)) currentLine = line;
 
-    // -- line comment
+    // -- line comment. PostgreSQL ends it at CR OR LF (scan.l:
+    // `non_newline [^\n\r]`); ending it at LF only let `--\rCOMMIT\nWORK`
+    // hide a COMMIT WORK from this lexer (Codex 2A.1 R1). The restrictive
+    // format also rejects any CR not followed by LF, so both rules agree.
     if (ch === "-" && next === "-") {
-      const end = sql.indexOf("\n", i);
-      advance(end === -1 ? n : end);
+      const end = sql.slice(i).search(/[\r\n]/);
+      advance(end === -1 ? n : i + end);
       current += " ";
       continue;
     }

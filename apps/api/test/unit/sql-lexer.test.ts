@@ -172,3 +172,28 @@ describe("F02: backslash handling under standard_conforming_strings=on", () => {
     expect(transactionControlKeyword(topLevelStatements("SELECT same'\\'; COMMIT;")[1]!.keywords)).toBe("COMMIT");
   });
 });
+
+describe("R1: -- comments end at CR or LF, as in PostgreSQL (scan.l non_newline = [^\\n\\r])", () => {
+  it.each([
+    ["COMMIT WORK", "--\rCOMMIT\nWORK;", ["COMMIT", "WORK"], "COMMIT"],
+    ["COMMIT AND NO CHAIN", "-- note\rCOMMIT\nAND NO CHAIN;", ["COMMIT", "AND", "NO"], "COMMIT"],
+    ["END WORK", "--\rEND\nWORK;", ["END", "WORK"], "END"],
+    ["INSERT", "--\rINSERT INTO t\nVALUES (1);", ["INSERT", "INTO", "T"], undefined],
+  ])("sees the code after a lone CR: %s", (_label, sql, keywords, control) => {
+    const [statement] = topLevelStatements(sql);
+    expect(statement?.keywords).toEqual(keywords);
+    expect(transactionControlKeyword(statement!.keywords)).toBe(control);
+  });
+
+  it("a comment ended by CRLF hides nothing and keeps line numbers", () => {
+    const s = topLevelStatements("-- a; COMMIT;\r\nSELECT 1; -- b\r\nSELECT 2;\r\n");
+    expect(s.map((x) => [x.line, x.keywords])).toEqual([
+      [2, ["SELECT", "1"]],
+      [3, ["SELECT", "2"]],
+    ]);
+  });
+
+  it("assertNoTransactionControl alone (no format rule) now finds the hidden COMMIT", () => {
+    expect(rejects("CREATE TABLE t (id int);\n--\rCOMMIT\nWORK;")).toContain("(COMMIT)");
+  });
+});

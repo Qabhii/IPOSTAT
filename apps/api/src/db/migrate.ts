@@ -2,15 +2,16 @@
  * Forward-only SQL migration runner (Approval A06; library evaluation recorded
  * under A06 in docs/DECISIONS.md; remediation of Codex 2A.1 F02 and F05).
  *
- * Guarantees, by design (real-PostgreSQL evidence: test/integration, BLOCKED
- * until PostgreSQL 17 is available):
+ * Guarantees, by design (real-PostgreSQL evidence: test/integration, run
+ * against the owner-authorized local PostgreSQL 17.11):
  * - Files: database/migrations/NNNN_lower_snake_name.sql, versions contiguous
  *   from 0001, no duplicates. Anything else in the directory is an error.
  * - Checksum: SHA-256 of the file with CRLF normalised to LF. An applied
  *   migration whose file changed, was renamed or was deleted stops the run
  *   before anything is applied.
  * - Restrictive migration format (F02, A06 targeted remediation): a file may
- *   contain only printable ASCII, tab, LF and CR; NO backslash anywhere; and
+ *   contain only printable ASCII, tab, LF and CR, with CR only as part of
+ *   CRLF (R1: a lone CR ends a -- comment in PostgreSQL); NO backslash; and
  *   no escape-string (E'...') or Unicode-escape (U&'...', U&"...") forms.
  *   Backslashes are the only place where PostgreSQL's string semantics
  *   differ between standard strings, E-strings and E-string continuations,
@@ -52,6 +53,13 @@
  *   the server always acts first; if the client-side timeout fires anyway
  *   (server unresponsive), the session is closed, which makes PostgreSQL roll
  *   back and release the lock. PostgreSQL 17 is required (SD-05 under A06).
+ * - Trust boundary (R2): these guarantees cover mistakes, not a hostile file.
+ *   Migration SQL runs with the session's privileges, so it can reset the
+ *   timeouts (SET LOCAL statement_timeout/transaction_timeout = 0, leaving
+ *   only the per-statement client timeout) or drop the lock
+ *   (pg_advisory_unlock_all()), and as superuser do anything the server
+ *   allows. Migration files are trusted, reviewed source; see the pending R2
+ *   item under A06 in docs/DECISIONS.md.
  * - No down migrations: a correction is a new forward migration.
  */
 import { createHash } from "node:crypto";
@@ -86,8 +94,9 @@ export interface MigrationResult {
  *     a DDL lock wait fails as a lock timeout; no single statement may be
  *     allowed longer than the whole file;
  *   client query timeout = migrationTimeoutMs + clientMarginMs, margin >= 1 s
- *     the whole file is ONE simple-query message, so the client-side bound
- *     must exceed the whole-file server-side bound, not just one statement's;
+ *     applies to each message, and since F02 each statement is its own
+ *     message; it sits above every server-side bound so the server acts
+ *     first (it does not by itself bound the whole file; R2);
  *   idle-in-transaction timeout = client query timeout
  *     an abandoned transaction is ended by the server.
  */
@@ -197,10 +206,12 @@ export function validateMigrationSql(fileName: string, sql: string): void {
 const ALLOWED_CHARACTERS = /^[\t\n\r\x20-\x7E]*$/;
 
 /**
- * The restrictive, auditable migration format (F02). Rejected before any
+ * The restrictive, auditable migration format (F02, R1). Rejected before any
  * database work:
  *   - any character outside printable ASCII, tab, LF and CR (reported by
  *     line, never echoed);
+ *   - any CR not immediately followed by LF (R1: a lone CR ends a -- comment
+ *     in PostgreSQL but is invisible as a line break to most tools);
  *   - any backslash, anywhere (literal, identifier, comment or code);
  *   - escape-string literals (E'...') and Unicode-escape forms (U&'...',
  *     U&"...").
@@ -210,6 +221,16 @@ export function assertRestrictedFormat(fileName: string, sql: string): void {
     const line = sql.split("\n").findIndex((l) => !ALLOWED_CHARACTERS.test(l)) + 1;
     throw new MigrationError(
       `Migration ${fileName} contains a character outside printable ASCII, tab and newline (line ${line})`,
+    );
+  }
+  // R1: PostgreSQL treats a lone CR as a line end (it ends a -- comment);
+  // editors, diff tools and reviewers often do not. CR is allowed only as part
+  // of CRLF, so every reader sees the same lines.
+  const loneCr = /\r(?!\n)/.exec(sql);
+  if (loneCr) {
+    const line = sql.slice(0, loneCr.index).split("\n").length;
+    throw new MigrationError(
+      `Migration ${fileName} contains a carriage return not followed by a line feed (line ${line}); use LF or CRLF line endings`,
     );
   }
   const backslashAt = sql.indexOf("\\");
