@@ -124,3 +124,7 @@ Each row was verified on PostgreSQL 17.11 through production `migrate()`. Each f
   - supply the 2026-11-20 runtime instruction reference so it can be recorded as an Approval;
   - decide the R2 local-only risk acceptance;
   - S2A1-01 acceptance, after Codex review.
+
+## 8. Addendum (2026-11-20, stabilization pass)
+
+A later adversarial self-review found issues this report's section 6 did not list: a client-timeout recovery that claimed a rollback it had not confirmed (F-A), a checksum that ignored CRLF while CRLF text was executed (F-B), session state leaking between migrations (F-C), silently skipped directory entries (F-E), and R1 assertions that were vacuous for static rejections (F-G). They are corrected in code commit `0148246` and recorded in `docs/reviews/stage-2/2a1-stabilization-claude-report.md`. The R2 note in section 3 is narrowed, not closed, by that pass. Sections 1 to 7 above are left as written.
