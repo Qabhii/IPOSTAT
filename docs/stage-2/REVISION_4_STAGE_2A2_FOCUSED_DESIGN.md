@@ -21,7 +21,7 @@ No owner approval is recorded here or implied.
 
 ---
 
-## 0. Reconciliation amendments (2026-11-21, PROPOSED, uncommitted)
+## 0. Reconciliation amendments (2026-11-21, PROPOSED)
 
 This document was amended to agree with `docs/stage-2/MVP_REVISION4_RECONCILIATION.md`. Where they differ, the reconciliation's section 2 definitions apply.
 
@@ -402,7 +402,7 @@ There is no GMP percentage, implied listing price, total subscription or gain in
 - **(c) Exempt synthetic data from the time check.** Rejected: it hides the defect class.
 - **(d) Rewrite timestamps in the loader.** Rejected: it changes the presented data in effect.
 
-The choice is owner decision O-5 / D-10 (PENDING).
+The choice is owner decision O-5 / MVP-D-10 (PENDING).
 
 ---
 

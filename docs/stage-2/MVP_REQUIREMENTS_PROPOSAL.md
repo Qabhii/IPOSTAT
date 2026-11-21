@@ -2,7 +2,7 @@
 
 **Status: PROPOSED. Not frozen until the owner approves.** Prepared by Claude on 2026-11-20 (Asia/Kolkata), from the owner instruction "IPO STAT — RESEARCH MVP REQUIREMENTS FREEZE" (requirements consolidation and planning only).
 
-**Baseline:** commit `32e30be`, plus the uncommitted Revision 4 proposal `docs/stage-2/REVISION_4_STAGE_2A2_FOCUSED_DESIGN.md`.
+**Baseline:** commit `32e30be`, plus the Revision 4 proposal `docs/stage-2/REVISION_4_STAGE_2A2_FOCUSED_DESIGN.md`. Both documents and the reconciliation were committed for independent review in `b466009`; committed means recorded as a proposal, not approved.
 
 This document approves nothing. In particular it does not:
 
@@ -24,7 +24,7 @@ The word "freeze" below means **"proposed for the owner to freeze"**.
 
 ---
 
-## 0. Reconciliation notice (2026-11-21, PROPOSED, uncommitted)
+## 0. Reconciliation notice (2026-11-21, PROPOSED)
 
 This document was amended to agree with `docs/stage-2/MVP_REVISION4_RECONCILIATION.md`. Where they differ, the reconciliation applies. In particular:
 
@@ -55,7 +55,7 @@ P0 = required for MVP; P1 = next release; P2 = future. The **Basis** column give
 | Feature | Class | Basis |
 | --- | --- | --- |
 | **IPO catalogue** (name, board, exchanges, issue method) | **P0** | The core entity; every page depends on it |
-| **IPO lifecycle** (9 derived statuses; tentative dates labelled) | **P0** | S2-PR-02/04 (M). The frontend shows status today. The allotment/listing-progress stage (`postCloseStage`) is **P1** (reconciliation I-11; decision D-11, PENDING). |
+| **IPO lifecycle** (9 derived statuses; tentative dates labelled) | **P0** | S2-PR-02/04 (M). The frontend shows status today. The allotment/listing-progress stage (`postCloseStage`) is **P1** (reconciliation I-11; decision MVP-D-11, PENDING). |
 | **IPO Explorer** (board and status filters, name search, sort by name/open/close date, pagination) | **P0** | It exists in the frontend; S2-PR-01 (M) |
 | Explorer filters for year, exchange, sector, issue-size range; `/upcoming` and `/history` views | P1 | S2-PR-01/03 extras. Not needed for a usable first release. |
 | **IPO Detail** (issue facts, status, dates, sources and freshness) | **P0** | It exists in the frontend; S2-PR-05/12 (M) |
@@ -64,7 +64,7 @@ P0 = required for MVP; P1 = next release; P2 = future. The **Basis** column give
 | Minimum investment (lot × upper band, derived and labelled) | P1 | Needs a `derived_value` grant and a methodology entry |
 | **Issue size** (total issue amount) | **P0** | S2-PR-05/06 (M). The basic fact researchers look for. **Not in the current frontend.** |
 | Issue structure (fresh/OFS split, reservations, anchor portion, employee discount) | P1 | S2-PR-06 remainder. More fields and more rights. |
-| **Subscription by category** | **P0 capability, in both MVPs** | It exists in the frontend; S2-PR-07. Licensed category-level data is conditional on L-2. The unavailable behavior is defined, and an **overall figure is never presented as a category** (reconciliation 2.4). The fallback is decision D-3 (PENDING). |
+| **Subscription by category** | **P0 capability, in both MVPs** | It exists in the frontend; S2-PR-07. Licensed category-level data is conditional on L-2. The unavailable behavior is defined, and an **overall figure is never presented as a category** (reconciliation 2.4). The fallback is decision MVP-D-3 (PENDING). |
 | **GMP capability**: data model, API, UI including signed values, unofficial labelling, system-level availability | **P0, in both MVPs** | The frontend shows GMP today (reconciliation 2.3) |
 | Real GMP observations | **Conditional on verified usage rights (L-3)**; not a dependency of either MVP | S2-PR-08 (S). **No acceptable source has been found** (`DATA_SOURCE_EVALUATION.md`). Synthetic GMP stays in synthetic mode only. |
 | Listing performance (listing-day open/close/high/low, listing gain) | P1 | S2-PR-09 (M in Revision 3), but it needs exchange trading-data rights. Not needed for current or upcoming research. |
@@ -160,7 +160,7 @@ All routes are internal (`svc-web`, loopback or private), GET only, `no-store` u
 | `POST /v1/compare/snapshots`, `GET /v1/compare/snapshots/{id}` | P2 | BL-11 | — |
 | `GET /v1/ipos/{id}/financials`, `/v1/stats/*` | P2 | BL-12/13 | — |
 
-**Revision 4 has been amended in the working tree** for these deltas (reconciliation 3.1). Accepting the amendment is decision D-4 (PENDING).
+**Revision 4 has been amended** for these deltas (reconciliation 3.1; committed in `b466009` as a proposal, not accepted). Accepting the amendment is decision MVP-D-4 (PENDING).
 
 ---
 
@@ -292,8 +292,8 @@ flowchart TD
 | ID | Task | Release | Depends on |
 | --- | --- | --- | --- |
 | T-01 | Commit the Revision 4 proposal and this document; Codex design review of both | Pre-A | Owner go-ahead to commit |
-| T-02 | Amend Revision 4 with the P0 deltas (issue size, exchanges, listing date, certainty) and their tests | Pre-A | D-4 |
-| T-03 | Implement clock-bounded selection and the rule-generated 19-value exception list; **no fixture change** (reconciliation 2.6) | A | O-5 / D-10 (PENDING) |
+| T-02 | Amend Revision 4 with the P0 deltas (issue size, exchanges, listing date, certainty) and their tests | Pre-A | MVP-D-4 |
+| T-03 | Implement clock-bounded selection and the rule-generated 19-value exception list; **no fixture change** (reconciliation 2.6) | A | O-5 / MVP-D-10 (PENDING) |
 | T-04 | Migration `0002`: source, licence, grant, field definition, ipo, lifecycle event, scheme tables, `ingest_batch`, `ingest_clock`, observation, quarantine; append-only triggers; `readable()`; `ipostat_read` views | A | GA-entry |
 | T-05 | Database roles `ipostat_api` and `ipostat_loader` and grants, with grant-enumeration tests | A | O-3 |
 | T-06 | `record_batch` write function and DQ-01..12 checks | A | T-04 |
@@ -316,16 +316,16 @@ flowchart TD
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
-| D-1 | Freeze the P0 scope in section 1.2 (including issue size and exchanges as P0, GMP values as P1, listing performance as P1) | Approve |
-| D-2 | GMP capability is P0 in both MVPs; real observations are conditional on verified rights (L-3); the system-level availability rule applies (reconciliation 2.3) | Approve |
-| D-3 | Category-wise subscription: keep P0 conditional on L-2, and pre-decide the fallback (overall-only, or "Not available") if no licence is found | Keep P0 conditional; decide the fallback at G3 |
-| D-4 | Amend Revision 4 with the P0 deltas (T-02) before Codex design review | Approve |
-| D-5 | Release order: A → C1 (synthetic) can proceed before B; real mode (C2) only after B | Approve |
-| D-6 | Proposed refresh targets and staleness thresholds (section 3) as inputs to D06/SD-10, not commitments | Approve as proposals |
-| D-7 | The listing-status evidence rule if exchange trading data is not licensed (L-4) | Decide with Codex at G3 |
-| D-8 | Start the 2.L licensing track now (T-15) | Approve |
-| D-9 | Availability model (reconciliation 2.1), including the removal of `input_rights` | Approve |
-| D-10 | Fixture as-of resolution: clock-bounded selection with no fixture change (reconciliation 2.6) | Approve |
-| D-11 | `postCloseStage` is P1, narrowing S2-PR-02 | Approve |
-| D-12 | Two MVP definitions and their release mapping (reconciliation 2.2) | Approve |
+| MVP-D-1 | Freeze the P0 scope in section 1.2 (including issue size and exchanges as P0, GMP values as P1, listing performance as P1) | Approve |
+| MVP-D-2 | GMP capability is P0 in both MVPs; real observations are conditional on verified rights (L-3); the system-level availability rule applies (reconciliation 2.3) | Approve |
+| MVP-D-3 | Category-wise subscription: keep P0 conditional on L-2, and pre-decide the fallback (overall-only, or "Not available") if no licence is found | Keep P0 conditional; decide the fallback at G3 |
+| MVP-D-4 | Amend Revision 4 with the P0 deltas (T-02) before Codex design review | Approve |
+| MVP-D-5 | Release order: A → C1 (synthetic) can proceed before B; real mode (C2) only after B | Approve |
+| MVP-D-6 | Proposed refresh targets and staleness thresholds (section 3) as inputs to D06/SD-10, not commitments | Approve as proposals |
+| MVP-D-7 | The listing-status evidence rule if exchange trading data is not licensed (L-4) | Decide with Codex at G3 |
+| MVP-D-8 | Start the 2.L licensing track now (T-15) | Approve |
+| MVP-D-9 | Availability model (reconciliation 2.1), including the removal of `input_rights` | Approve |
+| MVP-D-10 | Fixture as-of resolution: clock-bounded selection with no fixture change (reconciliation 2.6) | Approve |
+| MVP-D-11 | `postCloseStage` is P1, narrowing S2-PR-02 | Approve |
+| MVP-D-12 | Two MVP definitions and their release mapping (reconciliation 2.2) | Approve |
 | Carried | Revision 4 decisions O-1..O-10, 2A.1 decisions (Codex review, runtime record, R2, behavior choices), SD-02 visual acceptance | Pending as listed in their documents |

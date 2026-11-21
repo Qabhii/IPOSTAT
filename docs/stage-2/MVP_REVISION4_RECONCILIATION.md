@@ -1,8 +1,8 @@
 # Research MVP and Revision 4: reconciliation
 
-**Status: PROPOSED. Documentation-only consistency review.** Prepared by Claude on 2026-11-20 (Asia/Kolkata), from the owner instruction "IPO STAT — RESEARCH MVP, Requirements and Revision 4 Reconciliation". It approves nothing. All owner decisions listed here remain **PENDING**. Nothing is committed.
+**Status: PROPOSED. Documentation-only consistency review.** Prepared by Claude on 2026-11-20 (Asia/Kolkata), from the owner instruction "IPO STAT — RESEARCH MVP, Requirements and Revision 4 Reconciliation". It approves nothing. All owner decisions listed here remain **PENDING**. This document and the two drafts were committed for independent review in `b466009`; the commit records proposals and is not approval of any design or decision.
 
-**Documents reconciled.** The two drafts below are uncommitted, and the corrections in section 3 are applied to both in the working tree:
+**Documents reconciled.** The corrections in section 3 are applied to both drafts below (committed with this document in `b466009`; still PROPOSED):
 
 - `docs/stage-2/MVP_REQUIREMENTS_PROPOSAL.md` ("MVP")
 - `docs/stage-2/REVISION_4_STAGE_2A2_FOCUSED_DESIGN.md` ("R4")
@@ -26,7 +26,7 @@ Also used as references:
 | I-02 | R4's API `Reason` includes `input_rights`, but R4 4.9 says a derived value with unreadable inputs is `withheld_by_licence`. `unavailable/input_rights` would reveal that restricted inputs exist (a hint). | R4 5.1 versus 4.9 | Remove `input_rights`; such values are `withheld_by_licence` (2.1) |
 | I-03 | `not_disclosed` versus `unavailable`: MVP says "`not_disclosed` before the issuer announces", but `not_disclosed` needs a stored source assertion; with no observation at all, R4 selection yields `unavailable/no_observation` | MVP 3 (dates, price band, lot, issue size) | `not_disclosed` only when a source asserts it; otherwise `unavailable/no_observation`, or `not_yet_valid` if a future segment exists (2.1) |
 | I-04 | One "MVP" mixes synthetic engineering and licensed data; the releases A to D are not tied to MVP definitions | MVP 1.1, 8 | Two MVPs: **SE-MVP** = A + C1; **LR-MVP** = B + C2 (+ D for public launch) (2.2) |
-| I-05 | GMP: MVP made only the "display slot" P0 and GMP values P1; R4 hard-codes `authority = aggregator`; R4's `gmp-not-available` rule keys on "the IPO's source" | MVP 1.2, 3, D-2; R4 4.8, 5.2 | GMP **capability** is P0 (model, API, UI including signed values); **real observations** are conditional on verified rights; authority comes from the source mapping; a system-level availability rule (2.3) |
+| I-05 | GMP: MVP made only the "display slot" P0 and GMP values P1; R4 hard-codes `authority = aggregator`; R4's `gmp-not-available` rule keys on "the IPO's source" | MVP 1.2, 3, MVP-D-2; R4 4.8, 5.2 | GMP **capability** is P0 (model, API, UI including signed values); **real observations** are conditional on verified rights; authority comes from the source mapping; a system-level availability rule (2.3) |
 | I-06 | Category-wise subscription has no defined behavior when a licensed source has no category-level data; an overall figure could be mistaken for, or mapped into, categories | MVP 1.2, 3; R4 4.7, 6 | Separate field `subscription.overall_times`; explicit unavailable behavior; never mapped to a category; never summed (2.4) |
 | I-07 | MVP P0 fields missing from R4: exchanges, issue size (no amount value type, no `AmountPaise` in R4 5.1), listing date, overall subscription, page freshness. R4 has `shares_offered`/`shares_bid` in the DB but **not in the API**, while MVP lists them as P0. | R4 4.2, 5.1, 5.2 | Added to R4 (2.5, 3.1) |
 | I-08 | Exchanges are "catalogue row source" in the MVP field table, but an "observation" in MVP section 5; R4 has no set-valued type | MVP 3 versus 5 | Catalogue column `ipo.exchanges` with a CHECK; delivered under the catalogue grant (2.5) |
@@ -167,7 +167,7 @@ In synthetic mode the synthetic source's grant makes GMP available. Synthetic GM
 3. The runner computes no overall figure from categories in P0. A sum across categories is allowed only over a named partition, and P0 defines none for display.
 4. The UI labels it "Overall subscription (all categories)", visually separate from category rows. It never fills a QIB, NII or Retail slot, and it never produces bars.
 5. The adapter and contract tests must fail if `overall` would populate any category (acceptance in section 4).
-6. Whether the UI shows `overall` when categories are unavailable is the D-3 fallback decision (PENDING). The capability is P0 either way.
+6. Whether the UI shows `overall` when categories are unavailable is the MVP-D-3 fallback decision (PENDING). The capability is P0 either way.
 
 **Scheme-driven UI.** Fixture mode keeps the fixed QIB/NII/Retail layout, because the synthetic scheme's leaves are exactly those three. **LR-MVP (C2) must render the assigned scheme's categories and labels** (for example bNII, sNII, employee). The fixed three-row layout is not acceptable for licensed data.
 
@@ -235,7 +235,7 @@ Missing before this reconciliation, now added to R4 by section 3:
 
 ---
 
-## 3. Documentation corrections applied (working tree, uncommitted)
+## 3. Documentation corrections applied (committed in `b466009`; PROPOSED, not accepted)
 
 ### 3.1 `REVISION_4_STAGE_2A2_FOCUSED_DESIGN.md`
 
@@ -281,7 +281,7 @@ Missing before this reconciliation, now added to R4 by section 3:
 - **5:** the exchanges row says catalogue column.
 - **8:** acceptance is restructured per MVP (section 4 of this document).
 - **9:** T-03 is replaced by clock-bounded selection, with no fixture change; T-17 includes removing the synthetic-only CHECKs (I-16).
-- **10:** D-2 is restated; D-9 to D-12 are added. All PENDING.
+- **10:** MVP-D-2 is restated; MVP-D-9 to MVP-D-12 are added. All PENDING.
 
 ---
 
@@ -322,7 +322,7 @@ Missing before this reconciliation, now added to R4 by section 3:
 ### 4.3 LR-MVP, release B (authorized real data, staging)
 
 1. An executed licence or written confirmation and a **complete field-by-field rights matrix** for every P0 field it supplies (L-1). D05 is approved. G3 is approved.
-2. Category-wise subscription is licensed (L-2), **or** the owner has recorded the fallback (D-3). Either way, 4.1 item 4 holds on real data.
+2. Category-wise subscription is licensed (L-2), **or** the owner has recorded the fallback (MVP-D-3). Either way, 4.1 item 4 holds on real data.
 3. GMP is shown only if L-3 rights are verified. Otherwise the system-level rule yields "Not available" (4.1 item 5 on real data).
 4. Purge, revocation and restore (F03.1/L-5) and cache-rights (F03.2) are designed, reviewed and drill-tested. The synthetic-only CHECKs are removed only in this release's reviewed migration (I-16).
 5. Every displayed value traces to an allow grant with usable evidence. Withheld values give no hint. Synthetic and licensed data are never mixed.
@@ -345,9 +345,9 @@ Unchanged from MVP section 8.D: legal review, CI, least-privilege roles, secrets
 
 | Blocks | Blocker |
 | --- | --- |
-| **SE-MVP release A** | Owner decisions O-1 to O-4, O-6, O-9 (R4) and O-5 (2.6, PENDING); G0 and GA-entry; Codex design review of all three documents (needs commit authorization) |
+| **SE-MVP release A** | Owner decisions O-1 to O-4, O-6, O-9 (R4) and O-5 (2.6, PENDING); G0 and GA-entry; Codex design review of all three documents (committed in `b466009`; review pending) |
 | **SE-MVP release C1** | GB-entry (SD-17); O-7 (extended statuses); **O-8 (signed money and strict dates in `packages/contracts`, now required)** |
-| **LR-MVP** | L-1 (no executed licence); L-2 (category-wise licensing, or the D-3 fallback); L-4 (listing-evidence rule); L-5 (purge, revocation, restore design); G3. L-3 blocks only real GMP values. |
+| **LR-MVP** | L-1 (no executed licence); L-2 (category-wise licensing, or the MVP-D-3 fallback); L-4 (listing-evidence rule); L-5 (purge, revocation, restore design); G3. L-3 blocks only real GMP values. |
 | **Release D** | L-6 (legal review); production operations items |
 | **Not blocking, but carried** | 2A.1 acceptance items (Codex review of `386c202..HEAD`, runtime approval record, R2, behavior choices); SD-02 (redesign visual acceptance) |
 
@@ -357,29 +357,29 @@ Unchanged from MVP section 8.D: legal review, CI, least-privilege roles, secrets
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
-| D-1 | Freeze the P0 scope, as reconciled | Approve |
-| D-2 | GMP: capability P0 in both MVPs; real observations conditional on verified rights (L-3); system-level availability rule (2.3) | Approve |
-| D-3 | Fallback if licensed category-wise data is unavailable: show `overall` separately labelled, or show nothing | Decide at G3; the capability is P0 either way |
-| D-4 | Accept the R4 amendments in section 3.1 | Approve |
-| D-5 | C1 (synthetic) may precede B | Approve |
-| D-6 | Refresh and staleness targets are proposals for D06/SD-10 | Approve as proposals |
-| D-7 | Listing-evidence rule without exchange data (L-4) | Decide with Codex at G3 |
-| D-8 | Start the licensing track now | Approve |
-| **D-9** | Availability model in 2.1, including the removal of `input_rights` | Approve |
-| **D-10** | Fixture as-of resolution: clock-bounded selection with no fixture change (2.6), versus a later, separately authorized fixture correction (O-5) | Clock-bounded selection |
-| **D-11** | `postCloseStage` is P1, narrowing S2-PR-02 for the MVP | Approve |
-| **D-12** | Two MVP definitions (SE-MVP, LR-MVP) and their release mapping (2.2) | Approve |
+| MVP-D-1 | Freeze the P0 scope, as reconciled | Approve |
+| MVP-D-2 | GMP: capability P0 in both MVPs; real observations conditional on verified rights (L-3); system-level availability rule (2.3) | Approve |
+| MVP-D-3 | Fallback if licensed category-wise data is unavailable: show `overall` separately labelled, or show nothing | Decide at G3; the capability is P0 either way |
+| MVP-D-4 | Accept the R4 amendments in section 3.1 | Approve |
+| MVP-D-5 | C1 (synthetic) may precede B | Approve |
+| MVP-D-6 | Refresh and staleness targets are proposals for D06/SD-10 | Approve as proposals |
+| MVP-D-7 | Listing-evidence rule without exchange data (L-4) | Decide with Codex at G3 |
+| MVP-D-8 | Start the licensing track now | Approve |
+| **MVP-D-9** | Availability model in 2.1, including the removal of `input_rights` | Approve |
+| **MVP-D-10** | Fixture as-of resolution: clock-bounded selection with no fixture change (2.6), versus a later, separately authorized fixture correction (O-5) | Clock-bounded selection |
+| **MVP-D-11** | `postCloseStage` is P1, narrowing S2-PR-02 for the MVP | Approve |
+| **MVP-D-12** | Two MVP definitions (SE-MVP, LR-MVP) and their release mapping (2.2) | Approve |
 | Carried | R4 O-1 to O-10; 2A.1 items; SD-02 | PENDING |
 
 ---
 
 ## 7. Readiness for independent design review
 
-**Ready for Codex design review, once a commit is authorized.**
+**Ready for Codex design review.** The three documents are committed in `b466009` as PROPOSED: a review baseline, not an approved design.
 
 - The three documents (R4, MVP and this reconciliation) are now mutually consistent on: the state model, the MVP split, GMP, subscription and overall separation, P0 field coverage, and the fixture resolution.
 - Every unresolved decision is listed as PENDING.
-- The review needs an identifiable commit. **Committing requires your separate authorization.**
+- The review target is commit `b466009` plus the documentation-consistency commit that follows it. Committing approved no document or decision and authorizes no implementation.
 
 **Questions for the reviewer** (in addition to R4 section 10):
 
