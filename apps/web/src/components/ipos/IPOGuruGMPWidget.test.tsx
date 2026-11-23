@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { axe } from "jest-axe";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IPOGuruGMPWidget } from "./IPOGuruGMPWidget";
 import { buildIpoGuruGmpEmbed, isIpoGuruWidgetEnabled, readIpoGuruResize } from "./ipoGuruWidget";
@@ -106,6 +107,12 @@ describe("IPOGuruGMPWidget", () => {
     });
     expect(box.style.height).toBe("727px");
     expect(frame).toHaveAttribute("scrolling", "no");
+  });
+
+  it("server-renders no frame, so load and resize events cannot arrive before hydration", () => {
+    const html = renderToString(<IPOGuruGMPWidget enabled />);
+    expect(html).not.toContain("<iframe");
+    expect(html).toContain("Loading live GMP from IPO Guru");
   });
 
   it("shows a loading state until the frame loads, then the frame", () => {

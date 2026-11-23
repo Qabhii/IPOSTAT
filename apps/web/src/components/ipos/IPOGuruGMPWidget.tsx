@@ -52,6 +52,12 @@ export function IPOGuruGMPWidget({
   const frameId = `w${reactId.toLowerCase().replace(/[^a-z0-9]/g, "")}`.slice(0, 32);
   const embed = buildIpoGuruGmpEmbed(options, frameId);
   const [state, setState] = useState<WidgetState>("loading");
+  // The frame is created only after hydration. A server-rendered iframe can
+  // finish loading (and post its height) before React attaches `onLoad` and
+  // the message listener, which would leave it stuck at "loading" and then
+  // wrongly reported as unavailable.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const [attempt, setAttempt] = useState(0);
   const [fittedHeight, setFittedHeight] = useState<number | null>(null);
   const frameBox = useRef<HTMLDivElement>(null);
@@ -160,18 +166,20 @@ export function IPOGuruGMPWidget({
             Loading live GMP from IPO Guru…
           </div>
         ) : null}
-        <iframe
-          key={attempt}
-          ref={frame}
-          src={embed.src}
-          title={embed.title}
-          loading="lazy"
-          sandbox={SANDBOX}
-          referrerPolicy="strict-origin-when-cross-origin"
-          scrolling={fittedHeight === null ? "auto" : "no"}
-          onLoad={() => setState("ready")}
-          className={`h-full w-full border-0 ${state === "loading" ? "opacity-0" : "opacity-100"}`}
-        />
+        {hydrated ? (
+          <iframe
+            key={attempt}
+            ref={frame}
+            src={embed.src}
+            title={embed.title}
+            loading="lazy"
+            sandbox={SANDBOX}
+            referrerPolicy="strict-origin-when-cross-origin"
+            scrolling={fittedHeight === null ? "auto" : "no"}
+            onLoad={() => setState("ready")}
+            className={`h-full w-full border-0 ${state === "loading" ? "opacity-0" : "opacity-100"}`}
+          />
+        ) : null}
       </div>
 
       <p className="text-xs leading-relaxed text-ink-600">
