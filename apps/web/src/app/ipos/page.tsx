@@ -1,13 +1,6 @@
 import Link from "next/link";
-import {
-  filterIpos,
-  paginate,
-  parseExplorerQuery,
-  sortIpos,
-  SYNTHETIC_IPOS,
-  type RawExplorerParams,
-} from "@ipo-stat/contracts";
-import { Badge, DataTable, Pagination, SyntheticDataBadge } from "@ipo-stat/ui";
+import { parseExplorerQuery, type RawExplorerParams } from "@ipo-stat/contracts";
+import { Badge, DataTable, Pagination } from "@ipo-stat/ui";
 import { IpoFilterBar } from "@/components/ipos/IpoFilterBar";
 import { IpoSearchForm } from "@/components/ipos/IpoSearchForm";
 import { SortableHeader } from "@/components/ipos/SortableHeader";
@@ -15,22 +8,24 @@ import { buildExplorerHref } from "@/components/ipos/explorerLinks";
 import { IPOGuruGMPWidget } from "@/components/ipos/IPOGuruGMPWidget";
 import { isIpoGuruWidgetEnabled } from "@/components/ipos/ipoGuruWidget";
 import { PageContainer } from "@/components/PageContainer";
-import { formatCalendarDate, formatStatus } from "@/lib/format";
+import {
+  GMP_DISCLAIMER,
+  GmpCell,
+  MissingValue,
+  ResearchUnavailableNotice,
+  SourceAttribution,
+} from "@/components/research/ResearchStates";
+import { researchClient } from "@/lib/research/client";
+import { toCatalogueRequest } from "@/lib/research/explorer";
+import { formatCrore, formatDate, formatPriceBand, STATUS_LABELS } from "@/lib/research/format";
 
-export default async function IpoExplorerPage({
-  searchParams,
-}: {
-  searchParams: Promise<RawExplorerParams>;
-}) {
-  const raw = await searchParams;
-  const query = parseExplorerQuery(raw);
+function cellOrMissing(value: string | null, label?: string) {
+  return value === null ? <MissingValue {...(label ? { label } : {})} /> : <span className="whitespace-nowrap">{value}</span>;
+}
 
-  const filtered = filterIpos(SYNTHETIC_IPOS, query);
-  const sorted = sortIpos(filtered, query.sortBy, query.sortDirection);
-  const paged = paginate(sorted, query.page, query.pageSize);
-
-  const firstShown = paged.totalItems === 0 ? 0 : (paged.page - 1) * paged.pageSize + 1;
-  const lastShown = Math.min(paged.page * paged.pageSize, paged.totalItems);
+export default async function IpoExplorerPage({ searchParams }: { searchParams: Promise<RawExplorerParams> }) {
+  const query = parseExplorerQuery(await searchParams);
+  const result = await researchClient().catalogue(toCatalogueRequest(query));
 
   return (
     <>
@@ -40,13 +35,10 @@ export default async function IpoExplorerPage({
             <span aria-hidden="true" className="h-px w-10 bg-brand-400" />
             Mainboard &amp; SME
           </p>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-            <h1 className="font-display text-4xl font-semibold leading-tight">IPO Explorer</h1>
-            <SyntheticDataBadge />
-          </div>
+          <h1 className="mt-4 font-display text-4xl font-semibold leading-tight">IPO Explorer</h1>
           <p className="mt-3 max-w-2xl text-ink-200">
-            Browse synthetic Mainboard and SME offerings by category and status. Every figure in the
-            IPO table is invented demo data for interface review only.
+            Indian Mainboard and SME IPOs from the data provider named with the results, with the
+            time each figure was last updated.
           </p>
         </div>
       </header>
@@ -69,63 +61,86 @@ export default async function IpoExplorerPage({
               <h2 id="results-heading" className="font-display text-2xl font-semibold text-ink-950">
                 IPOs
               </h2>
-              <p className="text-sm text-ink-600" aria-live="polite">
-                {paged.totalItems === 0
-                  ? "No matching IPOs"
-                  : `Showing ${firstShown}–${lastShown} of ${paged.totalItems}`}
-              </p>
+              {result.ok ? (
+                <p className="text-sm text-ink-600" aria-live="polite">
+                  {result.value.page.totalItems === 0
+                    ? "No matching IPOs"
+                    : `Showing ${(result.value.page.page - 1) * result.value.page.pageSize + 1}–${
+                        (result.value.page.page - 1) * result.value.page.pageSize + result.value.data.length
+                      } of ${result.value.page.totalItems}`}
+                </p>
+              ) : null}
             </div>
 
-            <DataTable
-              caption="IPO list, filtered and sorted"
-              emptyMessage="No IPOs match these filters."
-              rows={paged.items}
-              rowKey={(ipo) => ipo.id}
-              columns={[
-                {
-                  key: "name",
-                  header: <SortableHeader query={query} field="name" label="Name" />,
-                  render: (ipo) => (
-                    <Link
-                      href={`/ipos/${ipo.id}`}
-                      className="inline-block min-w-[11rem] font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                    >
-                      {ipo.name}
-                    </Link>
-                  ),
-                },
-                {
-                  key: "offeringType",
-                  header: "Category",
-                  render: (ipo) => (
-                    <Badge tone="info">{ipo.offeringType === "sme" ? "SME" : "Mainboard"}</Badge>
-                  ),
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  render: (ipo) => formatStatus(ipo.status),
-                },
-                {
-                  key: "openDate",
-                  header: <SortableHeader query={query} field="openDate" label="Open" />,
-                  render: (ipo) => <span className="whitespace-nowrap">{formatCalendarDate(ipo.openDate)}</span>,
-                },
-                {
-                  key: "closeDate",
-                  header: <SortableHeader query={query} field="closeDate" label="Close" />,
-                  render: (ipo) => <span className="whitespace-nowrap">{formatCalendarDate(ipo.closeDate)}</span>,
-                },
-              ]}
-            />
+            {!result.ok ? (
+              <ResearchUnavailableNotice failure={result.failure === "not-found" ? "invalid-response" : result.failure} />
+            ) : (
+              <>
+                <DataTable
+                  caption="IPO list, filtered and sorted"
+                  emptyMessage="No IPOs match these filters."
+                  rows={result.value.data}
+                  rowKey={(ipo) => ipo.id}
+                  columns={[
+                    {
+                      key: "name",
+                      header: <SortableHeader query={query} field="name" label="Name" />,
+                      render: (ipo) => (
+                        <Link
+                          href={`/ipos/${ipo.id}`}
+                          className="inline-flex min-h-6 min-w-[11rem] items-center font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                        >
+                          {ipo.name}
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: "board",
+                      header: "Category",
+                      render: (ipo) => <Badge tone="info">{ipo.board === "sme" ? "SME" : "Mainboard"}</Badge>,
+                    },
+                    { key: "status", header: "Status", render: (ipo) => STATUS_LABELS[ipo.status] },
+                    {
+                      key: "openDate",
+                      header: <SortableHeader query={query} field="openDate" label="Open" />,
+                      render: (ipo) => cellOrMissing(formatDate(ipo.openDate), "Not announced"),
+                    },
+                    {
+                      key: "closeDate",
+                      header: <SortableHeader query={query} field="closeDate" label="Close" />,
+                      render: (ipo) => cellOrMissing(formatDate(ipo.closeDate), "Not announced"),
+                    },
+                    {
+                      key: "priceBand",
+                      header: "Price band",
+                      render: (ipo) => cellOrMissing(formatPriceBand(ipo.priceBand), "Not announced"),
+                    },
+                    {
+                      key: "lotSize",
+                      header: "Lot size",
+                      render: (ipo) =>
+                        cellOrMissing(ipo.lotSize === null ? null : `${ipo.lotSize.toLocaleString("en-IN")} shares`, "Not announced"),
+                    },
+                    {
+                      key: "issueSize",
+                      header: "Issue size",
+                      render: (ipo) => cellOrMissing(ipo.issueSizeCrore === null ? null : formatCrore(ipo.issueSizeCrore)),
+                    },
+                    { key: "gmp", header: "GMP (unofficial)", render: (ipo) => <GmpCell gmp={ipo.gmp} /> },
+                  ]}
+                />
 
-            <div className="mt-5 border-t border-paper-200 pt-5">
-              <Pagination
-                page={paged.page}
-                totalPages={paged.totalPages}
-                buildHref={(page) => buildExplorerHref(query, { page })}
-              />
-            </div>
+                <div className="mt-5 space-y-4 border-t border-paper-200 pt-5">
+                  <Pagination
+                    page={result.value.page.page}
+                    totalPages={result.value.page.totalPages}
+                    buildHref={(page) => buildExplorerHref(query, { page })}
+                  />
+                  <SourceAttribution source={result.value.source} />
+                  <p className="text-xs leading-relaxed text-ink-600">{GMP_DISCLAIMER}</p>
+                </div>
+              </>
+            )}
           </section>
 
           <section
@@ -135,16 +150,16 @@ export default async function IpoExplorerPage({
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
               <div className="lg:order-2">
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-600">
-                  Third-party · Unofficial
+                  Third-party widget · Unofficial
                 </p>
                 <h2 id="live-gmp-heading" className="mt-2 font-display text-2xl font-semibold text-ink-950">
                   Live grey market premium
                 </h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-600">
-                  This panel is real, provider-hosted data from IPO Guru, unlike the synthetic table
-                  above. IPO STAT displays it unchanged and does not store, verify or combine it with
-                  its own figures. Grey market premium is an informal, unregulated indication that
-                  often changes and has no fixed relationship with listing prices.
+                  A panel hosted by IPO Guru and displayed unchanged. IPO STAT does not read, store or
+                  verify its figures, and they are separate from the IPO list above. Grey market premium
+                  is an informal, unregulated indication that often changes and has no fixed relationship
+                  with listing prices.
                 </p>
               </div>
               <div className="lg:order-1">

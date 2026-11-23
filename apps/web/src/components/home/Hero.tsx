@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArchitecturalIllustration } from "./ArchitecturalIllustration";
-import { ArrowRightIcon, NoteIcon } from "./icons";
-import { DEMO_IPO_ID, ResearchPreview } from "./ResearchPreview";
+import { ArrowRightIcon } from "./icons";
+import { DataSourcesPanel } from "./DataSourcesPanel";
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300";
@@ -20,7 +20,7 @@ export function Hero() {
         <div className="max-w-xl">
           <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-ink-200">
             <span aria-hidden="true" className="h-px w-10 bg-brand-400" />
-            IPO research platform · prototype
+            IPO research platform
           </p>
           <h1
             id="hero-heading"
@@ -31,8 +31,8 @@ export function Hero() {
           </h1>
           <p className="mt-6 max-w-lg text-base leading-relaxed text-ink-200 sm:text-lg">
             Follow price bands, category-wise subscription, and GMP history for Mainboard and SME
-            IPOs in one research workspace. Every IPO STAT figure in this prototype is synthetic demo
-            data; third-party panels are labelled as such.
+            IPOs in one research workspace, with every figure attributed to its source and
+            time-stamped.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
@@ -42,17 +42,10 @@ export function Hero() {
               Explore IPOs
               <ArrowRightIcon className="h-5 w-5" />
             </Link>
-            <Link
-              href={`/ipos/${DEMO_IPO_ID}`}
-              className={`inline-flex min-h-12 items-center gap-2 rounded-md border border-paper-50/70 px-6 text-base font-semibold text-paper-50 transition-colors hover:bg-ink-800 ${focusRing}`}
-            >
-              <NoteIcon className="h-5 w-5" />
-              View Research Demo
-            </Link>
           </div>
         </div>
 
-        <ResearchPreview />
+        <DataSourcesPanel />
       </div>
     </section>
   );

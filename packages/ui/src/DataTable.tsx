@@ -43,7 +43,10 @@ export function DataTable<T>({
     // keyboard-only user has no way to reach content that overflows past
     // the visible edge once the table is wider than its container.
     <div
-      className="overflow-x-auto rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      // `relative` makes this the containing block for visually hidden
+      // (absolutely positioned sr-only) text in cells; without it that text
+      // escapes the scroll container and widens the whole page on phones.
+      className="relative overflow-x-auto rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       tabIndex={0}
       role="region"
       aria-label={caption}

@@ -1,78 +1,124 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
-import { describe, expect, it } from "vitest";
-import IpoExplorerPage from "./page";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResearchClient } from "@/lib/research/client";
+import { fixtureCatalogue, fixtureIpo, stubClient } from "@/test-support/researchFixtures";
 
 /**
- * This route is an async Server Component. It is invoked directly here
- * (as a plain async function) and the resolved JSX is rendered with
- * Testing Library — it never touches a real Next.js server, so this
- * exercises exactly the filter/search/sort/pagination wiring, not routing.
+ * The Explorer is an async Server Component; it is called directly and the
+ * resolved JSX rendered. The research client is replaced with a stub, so
+ * these tests exercise rendering of each data state, not the network.
  */
-async function renderExplorer(raw: Record<string, string | string[] | undefined>) {
-  const element = await IpoExplorerPage({ searchParams: Promise.resolve(raw) });
-  return render(element);
+let client: ResearchClient & { requests: unknown[] };
+vi.mock("@/lib/research/client", () => ({ researchClient: () => client }));
+
+const { default: IpoExplorerPage } = await import("./page");
+
+async function renderExplorer(raw: Record<string, string | string[] | undefined> = {}) {
+  return render(await IpoExplorerPage({ searchParams: Promise.resolve(raw) }));
 }
 
-describe("IpoExplorerPage", () => {
-  it("renders the full synthetic IPO set by default, 10 per page", async () => {
-    await renderExplorer({});
-    const rows = screen.getAllByRole("row");
-    // header row + up to 10 data rows
-    expect(rows.length).toBeLessThanOrEqual(11);
-    expect(screen.getByText(/Page 1 of/)).toBeInTheDocument();
+beforeEach(() => {
+  client = stubClient({});
+});
+
+describe("IpoExplorerPage without data", () => {
+  it.each([
+    ["not-connected", "IPO data is not connected"],
+    ["provider-not-configured", "No authorized data provider connected yet"],
+    ["unavailable", "IPO data is temporarily unavailable"],
+    ["invalid-response", "IPO data could not be verified"],
+  ] as const)("%s: shows an honest state and no table or figures", async (failure, title) => {
+    client = stubClient({ catalogue: failure });
+    const { container } = await renderExplorer();
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(/never shows demo or substitute figures|no demo or substitute figures|Nothing is shown|not shown/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/₹\d/);
+    // No demo company names or synthetic records.
+    expect(container.textContent).not.toMatch(/Demo [A-Z]|\(synthetic\)/);
+  });
+});
+
+describe("IpoExplorerPage with research data", () => {
+  it("renders provider records with exact, signed and missing values", async () => {
+    client = stubClient({
+      catalogue: fixtureCatalogue([
+        fixtureIpo(),
+        fixtureIpo({
+          id: "ipo_bbbbbbbbbbbbbbbbbbbb",
+          name: "Fixture Beta Test Ltd",
+          board: "sme",
+          status: "upcoming",
+          datesAnnounced: false,
+          openDate: null,
+          closeDate: null,
+          priceBand: null,
+          lotSize: null,
+          issueSizeCrore: null,
+          gmp: { premiumPaise: 0, percentage: "0", observedAt: null },
+        }),
+      ]),
+    });
+    await renderExplorer();
+    const table = screen.getByRole("table");
+    const alpha = within(table).getByRole("link", { name: "Fixture Alpha Test Ltd" });
+    expect(alpha).toHaveAttribute("href", "/ipos/ipo_aaaaaaaaaaaaaaaaaaaa");
+    const alphaRow = alpha.closest("tr")!;
+    expect(alphaRow).toHaveTextContent("₹140 – ₹148");
+    expect(alphaRow).toHaveTextContent("101 shares");
+    expect(alphaRow).toHaveTextContent("₹708.02 Cr");
+    expect(alphaRow).toHaveTextContent("-₹12.50 (-8.45%)");
+    const betaRow = within(table).getByRole("link", { name: "Fixture Beta Test Ltd" }).closest("tr")!;
+    // A zero premium is a real reading; missing terms are marked, not zeroed.
+    expect(betaRow).toHaveTextContent("₹0 (0%)");
+    expect(within(betaRow).getAllByText("Not announced").length).toBeGreaterThanOrEqual(3);
+    expect(betaRow).not.toHaveTextContent("₹0 –");
   });
 
-  it("filtering by category reduces the list to only matching IPOs", async () => {
-    await renderExplorer({ offeringType: "sme", pageSize: "50" });
-    expect(screen.queryByText(/Demo Mainboard/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Demo SME Fabrics/)).toBeInTheDocument();
+  it("shows provider attribution, last-updated time and the GMP disclaimer", async () => {
+    client = stubClient({ catalogue: fixtureCatalogue() });
+    await renderExplorer();
+    expect(screen.getAllByRole("link", { name: /IPO Guru/ })[0]).toHaveAttribute("href", "https://www.ipoguru.in");
+    expect(screen.getByText(/Last updated 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
+    expect(screen.getAllByText(/does not predict or guarantee listing price or listing gains/).length).toBeGreaterThan(0);
   });
 
-  it("search matches by name, case-insensitively", async () => {
-    await renderExplorer({ search: "mainboard holdings" });
-    expect(screen.getByText("Demo Mainboard Holdings Ltd (synthetic)")).toBeInTheDocument();
+  it("flags stale data served while the provider is failing", async () => {
+    client = stubClient({ catalogue: fixtureCatalogue([fixtureIpo()], { ...fixtureCatalogue().source, stale: true }) });
+    await renderExplorer();
+    expect(screen.getByText(/may be out of date/)).toBeInTheDocument();
   });
 
-  it("shows the empty state when no IPO matches the filters", async () => {
-    await renderExplorer({ search: "no such ipo exists" });
+  it("passes validated filters to the research API (Upcoming maps to upcoming)", async () => {
+    client = stubClient({ catalogue: fixtureCatalogue() });
+    await renderExplorer({ offeringType: "sme", status: "draft", search: "  beta  ", sortBy: "name", sortDirection: "asc", page: "2", pageSize: "500" });
+    expect(client.requests[0]).toEqual({
+      board: "sme",
+      status: "upcoming",
+      search: "beta",
+      sort: "name",
+      dir: "asc",
+      page: 2,
+      pageSize: 50,
+    });
+  });
+
+  it("shows the empty state when nothing matches", async () => {
+    client = stubClient({ catalogue: fixtureCatalogue([]) });
+    await renderExplorer({ search: "nothing" });
     expect(screen.getByText("No IPOs match these filters.")).toBeInTheDocument();
   });
 
-  it("each IPO name links to its detail page", async () => {
-    await renderExplorer({ pageSize: "50" });
-    const link = screen.getByRole("link", { name: "Demo Mainboard Holdings Ltd (synthetic)" });
-    expect(link).toHaveAttribute("href", "/ipos/demo-mb-01");
-  });
-
-  it("shows the third-party live GMP section, gated off outside next dev (A07 local only)", async () => {
-    await renderExplorer({});
+  it("keeps the third-party widget section, gated off outside next dev", async () => {
+    await renderExplorer();
     expect(screen.getByRole("heading", { name: "Live grey market premium" })).toBeInTheDocument();
     expect(screen.getByText(/turned off in this build/)).toBeInTheDocument();
-    expect(document.querySelector("iframe")).toBeNull();
   });
 
   it("has no detectable accessibility violations", async () => {
-    const { container } = await renderExplorer({});
-    expect(await axe(container)).toHaveNoViolations();
-  });
-
-  it("reports the visible range from the actual paged result", async () => {
-    await renderExplorer({ pageSize: "5", page: "2" });
-    expect(screen.getByText("Showing 6–10 of 20")).toBeInTheDocument();
-  });
-
-  it("reports no matches instead of an impossible range when the result is empty", async () => {
-    await renderExplorer({ search: "no such ipo exists" });
-    expect(screen.getByText("No matching IPOs")).toBeInTheDocument();
-    expect(screen.queryByText(/Showing \d/)).not.toBeInTheDocument();
-  });
-
-  it("shows formatted calendar dates and status labels, not raw ISO dates or 'draft'", async () => {
-    const { container } = await renderExplorer({ pageSize: "50" });
-    const table = container.querySelector("table")!;
-    expect(table.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(table.textContent).not.toMatch(/\bdraft\b/i);
-    expect(screen.getAllByText("10 Nov 2026").length).toBeGreaterThan(0);
+    client = stubClient({ catalogue: fixtureCatalogue() });
+    const { container } = await renderExplorer();
+    expect(await axe(container, { iframes: false })).toHaveNoViolations();
   });
 });

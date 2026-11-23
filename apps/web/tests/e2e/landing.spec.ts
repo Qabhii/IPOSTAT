@@ -79,15 +79,17 @@ test("keyboard: Tab reaches the skip link first, then the logo link, both with a
   expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
 });
 
-test("homepage: synthetic disclosure, real CTAs, and the live research preview render", async ({ page }) => {
+test("homepage: no demo content, real CTA, data-source panel and market snapshot render", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Research IPOs with Clarity and Confidence in India",
   );
-  await expect(page.getByText(/Every IPO STAT figure in this prototype is synthetic demo\s+data/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Explore IPOs/ })).toHaveAttribute("href", "/ipos");
-  await expect(page.getByRole("link", { name: /View Research Demo/ })).toHaveAttribute("href", "/ipos/demo-mb-01");
-  const preview = page.getByRole("figure");
-  await expect(preview).toBeVisible();
-  await expect(preview.getByRole("img", { name: /GMP history for Demo Mainboard/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /View Research Demo/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "What you see, and where it comes from" })).toBeVisible();
+  for (const name of ["Open now", "Upcoming", "Recently closed", "Recently listed"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  const html = await page.content();
+  expect(html).not.toMatch(/demo-mb-|\(synthetic\)|synthetic demo data/i);
 });

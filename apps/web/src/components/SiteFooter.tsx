@@ -16,8 +16,8 @@ export function SiteFooter() {
         <div className="space-y-3">
           <Wordmark />
           <p className="max-w-sm text-sm leading-relaxed">
-            An IPO research prototype for Indian Mainboard and SME offerings: price bands,
-            subscription data and GMP history in one place.
+            IPO research for Indian Mainboard and SME offerings: price bands, subscription data
+            and GMP history in one place.
           </p>
         </div>
 
@@ -34,11 +34,6 @@ export function SiteFooter() {
                 IPO Explorer
               </Link>
             </li>
-            <li>
-              <Link href="/ipos/demo-mb-01" className={linkClass}>
-                Research demo
-              </Link>
-            </li>
           </ul>
         </nav>
 
@@ -50,12 +45,12 @@ export function SiteFooter() {
 
       <div className="border-t border-ink-800">
         <p className="mx-auto max-w-page px-4 py-6 text-xs leading-relaxed sm:px-6 lg:px-8">
-          <strong className="font-semibold text-paper-50">Synthetic data only.</strong> Every company,
-          price, subscription figure and GMP value produced by IPO STAT is invented for product
-          evaluation. A panel labelled third-party (the IPO Guru GMP widget, enabled for local
-          development only) shows its named provider&rsquo;s unofficial data unchanged.
-          Nothing here is investment advice, a recommendation, or an offer to buy or sell securities.
-          This prototype does not process IPO applications, payments, loans or accounts.
+          <strong className="font-semibold text-paper-50">Data and disclaimer.</strong> IPO figures come
+          from the data provider named beside them and are shown with the time they were last updated;
+          when no provider is connected, none are shown. GMP is unofficial and unregulated and does not
+          predict listing prices or gains. Nothing here is investment advice, a recommendation, or an
+          offer to buy or sell securities. IPO STAT does not process IPO applications, payments, loans
+          or accounts.
         </p>
       </div>
     </footer>

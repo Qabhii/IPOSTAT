@@ -110,3 +110,17 @@ export function available<T>(value: T): ValueOutcome<T> {
 export function unavailableValue<T>(reason: string): ValueOutcome<T> {
   return { status: "unavailable", reason };
 }
+
+/**
+ * Formats a signed paise amount (e.g. a grey-market premium, which can be
+ * negative) exactly, dropping ".00" for whole rupees: "₹7.50", "₹32",
+ * "-₹12.50", "₹0". Integer arithmetic only; never rounds.
+ */
+export function formatSignedPaise(value: number): string {
+  if (!Number.isSafeInteger(value)) throw new RangeError(`Invalid paise value: ${value}`);
+  const magnitude = Math.abs(value);
+  const rupees = Math.trunc(magnitude / 100).toLocaleString("en-IN");
+  const subunits = magnitude % 100;
+  const body = subunits === 0 ? `₹${rupees}` : `₹${rupees}.${String(subunits).padStart(2, "0")}`;
+  return value < 0 ? `-${body}` : body;
+}

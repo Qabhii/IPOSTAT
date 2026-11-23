@@ -1,41 +1,43 @@
-import { SYNTHETIC_IPOS } from "@ipo-stat/contracts";
 import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
-import { describe, expect, it } from "vitest";
-import LandingPage from "./page";
+import { describe, expect, it, vi } from "vitest";
 
-const VALID_IDS = new Set(SYNTHETIC_IPOS.map((ipo) => ipo.id));
+// MarketSnapshot is an async server component with its own tests; here it is
+// replaced so the synchronous landing sections can be rendered.
+vi.mock("@/components/home/MarketSnapshot", () => ({ MarketSnapshot: () => <section aria-label="snapshot stub" /> }));
 
-function isExistingRoute(href: string): boolean {
-  const [path, query] = href.split("?");
-  if (path === "/" || path === "/ipos") {
-    // Only query parameters the Explorer actually understands.
-    return !query || new URLSearchParams(query).toString().split("&").every((kv) => /^(status|offeringType|search|sortBy|sortDirection|page|pageSize)=/.test(kv));
-  }
-  const match = /^\/ipos\/([^/]+)$/.exec(path ?? "");
-  return Boolean(match && VALID_IDS.has(match[1]!));
-}
+const { default: LandingPage } = await import("./page");
 
 describe("LandingPage", () => {
   it("renders the approved headline", () => {
     render(<LandingPage />);
-    const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1).toHaveTextContent("Research IPOs with Clarity and Confidence in India");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Research IPOs with Clarity and Confidence in India",
+    );
   });
 
-  it("points both calls to action at real destinations", () => {
-    render(<LandingPage />);
-    expect(screen.getByRole("link", { name: /Explore IPOs/ })).toHaveAttribute("href", "/ipos");
-    expect(screen.getByRole("link", { name: /View Research Demo/ })).toHaveAttribute("href", "/ipos/demo-mb-01");
-  });
-
-  it("links only to routes that exist", () => {
+  it("links only to real routes, never to retired demo IPO pages", () => {
     const { container } = render(<LandingPage />);
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
-    expect(hrefs.length).toBeGreaterThan(5);
+    expect(hrefs.length).toBeGreaterThan(2);
     for (const href of hrefs) {
-      expect(isExistingRoute(href), `unexpected link target: ${href}`).toBe(true);
+      expect(href === "/" || href === "/ipos" || href.startsWith("/ipos?"), href).toBe(true);
+      expect(href).not.toContain("demo");
     }
+  });
+
+  it("contains no invented IPO names or market figures", () => {
+    const { container } = render(<LandingPage />);
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/₹\s?\d|\d+(\.\d+)?×/);
+    expect(text).not.toMatch(/Demo [A-Z]|\(synthetic\)/);
+    expect(text).not.toMatch(/synthetic demo data/i);
+  });
+
+  it("explains where data comes from, without figures", () => {
+    render(<LandingPage />);
+    const panel = screen.getByRole("region", { name: "What you see, and where it comes from" });
+    expect(within(panel).getByText(/never as zero or demo values/)).toBeInTheDocument();
   });
 
   it("marks planned features as 'Coming soon' without links", () => {
@@ -52,24 +54,6 @@ describe("LandingPage", () => {
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/\b(Positive|Neutral|Negative|Buy|Sell|Subscribe to|Avoid)\b/);
     expect(text).not.toMatch(/guarantee|assured|risk-free|returns? of|\d+[,\d]* (users|investors|customers)/i);
-  });
-
-  it("discloses that the data is synthetic in the hero and the preview", () => {
-    render(<LandingPage />);
-    expect(screen.getByText(/Every IPO STAT figure in this prototype is synthetic demo\s+data/)).toBeInTheDocument();
-    expect(screen.getByText(/Interface preview using synthetic demo data/)).toBeInTheDocument();
-  });
-
-  it("shows the preview's values from the fixtures, with the unobserved QIB category labelled, not zero", () => {
-    render(<LandingPage />);
-    const preview = screen.getByRole("figure");
-    expect(within(preview).getByText("₹210 – ₹222")).toBeInTheDocument();
-    expect(within(preview).getByText("65 shares")).toBeInTheDocument();
-    expect(within(preview).getByText("2.3×")).toBeInTheDocument();
-    const qibRow = within(preview).getByText("QIB").closest("li")!;
-    expect(qibRow).toHaveTextContent("Not yet available");
-    // Latest *available* GMP is ₹18.00; the later observation has no value.
-    expect(within(preview).getByText(/Latest available/)).toHaveTextContent("Latest available ₹18.00");
   });
 
   it("has no detectable accessibility violations", async () => {

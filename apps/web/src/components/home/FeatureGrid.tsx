@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { FilterIcon, NoteIcon, PeopleIcon, SearchIcon, TrendIcon } from "./icons";
-import { DEMO_IPO_ID } from "./ResearchPreview";
 
 type Feature = {
   title: string;
@@ -15,7 +14,7 @@ type Feature = {
 const FEATURES: Feature[] = [
   {
     title: "IPO Explorer",
-    body: "Browse synthetic Mainboard and SME IPOs with filters, search and sorting.",
+    body: "Browse Mainboard and SME IPOs with filters, search and sorting.",
     Icon: SearchIcon,
     status: "available",
     href: "/ipos",
@@ -23,19 +22,19 @@ const FEATURES: Feature[] = [
   },
   {
     title: "GMP History",
-    body: "Follow indicative grey-market premium observations over time, gaps included.",
+    body: "Follow unofficial grey-market premium readings over time, gaps included, on each IPO's page.",
     Icon: TrendIcon,
     status: "available",
-    href: `/ipos/${DEMO_IPO_ID}`,
-    linkLabel: "See example",
+    href: "/ipos",
+    linkLabel: "Choose an IPO",
   },
   {
     title: "Subscription Analysis",
-    body: "Compare retail, NII and QIB subscription multiples by category.",
+    body: "See subscription by investor category, exactly as the exchanges publish it.",
     Icon: PeopleIcon,
     status: "available",
-    href: `/ipos/${DEMO_IPO_ID}`,
-    linkLabel: "See example",
+    href: "/ipos",
+    linkLabel: "Choose an IPO",
   },
   {
     title: "Advanced Screeners",

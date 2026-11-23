@@ -9,7 +9,6 @@ import { test } from "@playwright/test";
 const ROUTES = [
   { name: "home", path: "/" },
   { name: "explorer", path: "/ipos" },
-  { name: "research", path: "/ipos/demo-mb-01" },
 ];
 
 for (const route of ROUTES) {

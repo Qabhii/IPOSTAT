@@ -1,24 +1,17 @@
-import { SYNTHETIC_IPOS } from "@ipo-stat/contracts";
 import { BarsIcon, DatabaseIcon, FilterIcon, LayersIcon } from "./icons";
 
-/**
- * Four plain statements about what this prototype actually is. The IPO and
- * segment counts are computed from the fixtures, not written in by hand.
- */
+/** Four plain statements about how IPO STAT handles data. No figures. */
 export function ValueStrip() {
-  const mainboard = SYNTHETIC_IPOS.filter((ipo) => ipo.offeringType === "mainboard").length;
-  const sme = SYNTHETIC_IPOS.filter((ipo) => ipo.offeringType === "sme").length;
-
   const items = [
     {
       Icon: DatabaseIcon,
-      title: "Synthetic demo data",
-      body: "Every IPO STAT company and figure is invented for product evaluation.",
+      title: "Source-attributed data",
+      body: "Every figure names its provider and when it was last updated. No demo data.",
     },
     {
       Icon: LayersIcon,
       title: "Mainboard & SME coverage",
-      body: `${SYNTHETIC_IPOS.length} synthetic IPOs: ${mainboard} Mainboard, ${sme} SME.`,
+      body: "Both boards, filtered and searchable in one list.",
     },
     {
       Icon: BarsIcon,
@@ -27,13 +20,13 @@ export function ValueStrip() {
     },
     {
       Icon: FilterIcon,
-      title: "Efficient research",
-      body: "Filter, search, sort and page through IPOs in one place.",
+      title: "Honest gaps",
+      body: "Missing figures stay visibly missing; they are never shown as zero.",
     },
   ];
 
   return (
-    <section aria-label="About this prototype" className="border-b border-paper-200 bg-paper-100">
+    <section aria-label="About IPO STAT" className="border-b border-paper-200 bg-paper-100">
       <ul className="mx-auto grid max-w-page gap-x-8 gap-y-6 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:divide-x lg:divide-paper-300 lg:px-8">
         {items.map(({ Icon, title, body }) => (
           <li key={title} className="flex gap-4 lg:pl-8 lg:first:pl-0">

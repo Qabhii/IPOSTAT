@@ -9,12 +9,14 @@ describe("SiteFooter", () => {
     const hrefs = within(screen.getByRole("contentinfo"))
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
-    expect(hrefs.sort()).toEqual(["/", "/ipos", "/ipos/demo-mb-01"]);
+    expect(hrefs.sort()).toEqual(["/", "/ipos"]);
   });
 
-  it("states that all data is synthetic and that nothing is investment advice", () => {
+  it("states where data comes from, that GMP is unofficial, and that nothing is investment advice", () => {
     render(<SiteFooter />);
-    expect(screen.getByText(/Synthetic data only/)).toBeInTheDocument();
+    expect(screen.getByText(/when no provider is connected, none are shown/)).toBeInTheDocument();
+    expect(screen.getByText(/GMP is unofficial/)).toBeInTheDocument();
+    expect(screen.queryByText(/Synthetic data only/)).not.toBeInTheDocument();
     expect(screen.getByText(/not investment advice|Nothing here is investment advice/i)).toBeInTheDocument();
   });
 

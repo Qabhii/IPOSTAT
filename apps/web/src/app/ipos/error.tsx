@@ -18,7 +18,7 @@ export default function IposError({
   return (
     <PageContainer>
     <div className="space-y-4">
-      <ErrorState message="Something went wrong loading this page. This is a synthetic demo environment — your data is not affected." />
+      <ErrorState message="Something went wrong loading this page. Please try again." />
       <button
         type="button"
         onClick={reset}

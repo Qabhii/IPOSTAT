@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 test.skip(({ isMobile }) => isMobile, "viewports are set explicitly; run once on the desktop project");
 
-const ROUTES = ["/", "/ipos", "/ipos/demo-mb-01"];
+const ROUTES = ["/", "/ipos", "/ipos/ipo_aaaaaaaaaaaaaaaaaaaa"];
 const WIDTHS = [320, 375, 393, 768, 1024, 1280, 1440];
 const PHONE_WIDTHS = [320, 375, 393];
 

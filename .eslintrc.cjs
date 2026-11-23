@@ -76,5 +76,26 @@ module.exports = {
         ],
       },
     },
+    {
+      // No synthetic data on any runtime path (owner real-data directive,
+      // 2026-11-23). The invented Stage 1 fixtures are reachable only via
+      // "@ipo-stat/contracts/testing", and only test files may import it.
+      files: ["apps/web/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"],
+      excludedFiles: ["**/*.test.ts", "**/*.test.tsx"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [{ name: "@ipo-stat/contracts/testing", message: "Synthetic fixtures are test-only." }],
+            patterns: [
+              {
+                group: ["**/fixtures", "**/fixtures.*", "**/testing", "**/test-support/**", "@/test-support/**"],
+                message: "Synthetic fixtures are test-only.",
+              },
+            ],
+          },
+        ],
+      },
+    },
   ],
 };

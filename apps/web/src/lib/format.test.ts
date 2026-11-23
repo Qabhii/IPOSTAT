@@ -4,7 +4,7 @@ import {
   SYNTHETIC_IPOS,
   SYNTHETIC_PRICE_BANDS,
   SYNTHETIC_SUBSCRIPTIONS,
-} from "@ipo-stat/contracts";
+} from "@ipo-stat/contracts/testing";
 import { INVALID_DATE_LABEL, formatCalendarDate, formatTimestamp } from "./format";
 import { daysInMonth, isLeapYear, parseCalendarDate, parseTimestamp } from "./isoDate";
 
