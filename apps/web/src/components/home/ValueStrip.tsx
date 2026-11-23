@@ -13,7 +13,7 @@ export function ValueStrip() {
     {
       Icon: DatabaseIcon,
       title: "Synthetic demo data",
-      body: "Every company and figure is invented for product evaluation.",
+      body: "Every IPO STAT company and figure is invented for product evaluation.",
     },
     {
       Icon: LayersIcon,

@@ -56,7 +56,7 @@ describe("LandingPage", () => {
 
   it("discloses that the data is synthetic in the hero and the preview", () => {
     render(<LandingPage />);
-    expect(screen.getByText(/Every figure in this prototype is synthetic demo data/)).toBeInTheDocument();
+    expect(screen.getByText(/Every IPO STAT figure in this prototype is synthetic demo\s+data/)).toBeInTheDocument();
     expect(screen.getByText(/Interface preview using synthetic demo data/)).toBeInTheDocument();
   });
 

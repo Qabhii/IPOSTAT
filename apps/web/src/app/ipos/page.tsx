@@ -12,6 +12,8 @@ import { IpoFilterBar } from "@/components/ipos/IpoFilterBar";
 import { IpoSearchForm } from "@/components/ipos/IpoSearchForm";
 import { SortableHeader } from "@/components/ipos/SortableHeader";
 import { buildExplorerHref } from "@/components/ipos/explorerLinks";
+import { IPOGuruGMPWidget } from "@/components/ipos/IPOGuruGMPWidget";
+import { isIpoGuruWidgetEnabled } from "@/components/ipos/ipoGuruWidget";
 import { PageContainer } from "@/components/PageContainer";
 import { formatCalendarDate, formatStatus } from "@/lib/format";
 
@@ -43,8 +45,8 @@ export default async function IpoExplorerPage({
             <SyntheticDataBadge />
           </div>
           <p className="mt-3 max-w-2xl text-ink-200">
-            Browse synthetic Mainboard and SME offerings by category and status. Every figure here
-            is invented demo data for interface review only.
+            Browse synthetic Mainboard and SME offerings by category and status. Every figure in the
+            IPO table is invented demo data for interface review only.
           </p>
         </div>
       </header>
@@ -123,6 +125,31 @@ export default async function IpoExplorerPage({
                 totalPages={paged.totalPages}
                 buildHref={(page) => buildExplorerHref(query, { page })}
               />
+            </div>
+          </section>
+
+          <section
+            aria-labelledby="live-gmp-heading"
+            className="rounded-lg border border-paper-300 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
+              <div className="lg:order-2">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-600">
+                  Third-party · Unofficial
+                </p>
+                <h2 id="live-gmp-heading" className="mt-2 font-display text-2xl font-semibold text-ink-950">
+                  Live grey market premium
+                </h2>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-600">
+                  This panel is real, provider-hosted data from IPO Guru, unlike the synthetic table
+                  above. IPO STAT displays it unchanged and does not store, verify or combine it with
+                  its own figures. Grey market premium is an informal, unregulated indication that
+                  often changes and has no fixed relationship with listing prices.
+                </p>
+              </div>
+              <div className="lg:order-1">
+                <IPOGuruGMPWidget enabled={isIpoGuruWidgetEnabled(process.env)} type="all" rows={8} theme="light" />
+              </div>
             </div>
           </section>
         </div>

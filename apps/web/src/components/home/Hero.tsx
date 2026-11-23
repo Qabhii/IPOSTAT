@@ -31,7 +31,8 @@ export function Hero() {
           </h1>
           <p className="mt-6 max-w-lg text-base leading-relaxed text-ink-200 sm:text-lg">
             Follow price bands, category-wise subscription, and GMP history for Mainboard and SME
-            IPOs in one research workspace. Every figure in this prototype is synthetic demo data.
+            IPOs in one research workspace. Every IPO STAT figure in this prototype is synthetic demo
+            data; third-party panels are labelled as such.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link

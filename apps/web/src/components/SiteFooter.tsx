@@ -51,7 +51,9 @@ export function SiteFooter() {
       <div className="border-t border-ink-800">
         <p className="mx-auto max-w-page px-4 py-6 text-xs leading-relaxed sm:px-6 lg:px-8">
           <strong className="font-semibold text-paper-50">Synthetic data only.</strong> Every company,
-          price, subscription figure and GMP value on this site is invented for product evaluation.
+          price, subscription figure and GMP value produced by IPO STAT is invented for product
+          evaluation. A panel labelled third-party (the IPO Guru GMP widget, enabled for local
+          development only) shows its named provider&rsquo;s unofficial data unchanged.
           Nothing here is investment advice, a recommendation, or an offer to buy or sell securities.
           This prototype does not process IPO applications, payments, loans or accounts.
         </p>

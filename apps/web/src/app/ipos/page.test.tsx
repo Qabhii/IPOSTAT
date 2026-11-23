@@ -45,6 +45,13 @@ describe("IpoExplorerPage", () => {
     expect(link).toHaveAttribute("href", "/ipos/demo-mb-01");
   });
 
+  it("shows the third-party live GMP section, gated off outside next dev (A07 local only)", async () => {
+    await renderExplorer({});
+    expect(screen.getByRole("heading", { name: "Live grey market premium" })).toBeInTheDocument();
+    expect(screen.getByText(/turned off in this build/)).toBeInTheDocument();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
   it("has no detectable accessibility violations", async () => {
     const { container } = await renderExplorer({});
     expect(await axe(container)).toHaveNoViolations();

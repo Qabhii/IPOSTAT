@@ -84,7 +84,7 @@ test("homepage: synthetic disclosure, real CTAs, and the live research preview r
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Research IPOs with Clarity and Confidence in India",
   );
-  await expect(page.getByText(/Every figure in this prototype is synthetic demo data/)).toBeVisible();
+  await expect(page.getByText(/Every IPO STAT figure in this prototype is synthetic demo\s+data/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Explore IPOs/ })).toHaveAttribute("href", "/ipos");
   await expect(page.getByRole("link", { name: /View Research Demo/ })).toHaveAttribute("href", "/ipos/demo-mb-01");
   const preview = page.getByRole("figure");
