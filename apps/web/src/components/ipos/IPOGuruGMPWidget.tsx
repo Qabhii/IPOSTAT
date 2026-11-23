@@ -118,8 +118,7 @@ export function IPOGuruGMPWidget({
   if (!enabled) {
     return (
       <div role="status" className="rounded-md border border-paper-300 bg-paper-50 p-4 text-sm text-ink-600">
-        The live IPO Guru GMP widget is turned off in this build. It is enabled for local
-        development only until the owner approves a release.
+        The live IPO Guru GMP panel is not enabled on this site.
       </div>
     );
   }

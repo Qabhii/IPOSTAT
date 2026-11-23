@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@ipo-stat/ui";
@@ -16,6 +17,8 @@ import { formatTimes, STATUS_LABELS } from "@/lib/research/format";
 
 const card = "rounded-lg border border-paper-300 bg-white p-5 shadow-sm sm:p-6";
 const heading = "font-display text-2xl font-semibold text-ink-950";
+
+export const metadata: Metadata = { title: "IPO research" };
 
 export default async function IpoDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

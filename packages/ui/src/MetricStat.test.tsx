@@ -11,16 +11,8 @@ describe("MetricStat", () => {
     expect(screen.getByText(/As of 2026-11-11/)).toBeInTheDocument();
   });
 
-  it("shows the synthetic badge only when requested", () => {
-    const { rerender } = render(<MetricStat label="GMP" value="₹18.00" isSynthetic />);
-    expect(screen.getByText(/synthetic demo data/i)).toBeInTheDocument();
-
-    rerender(<MetricStat label="GMP" value="₹18.00" />);
-    expect(screen.queryByText(/synthetic demo data/i)).not.toBeInTheDocument();
-  });
-
   it("has no detectable accessibility violations", async () => {
-    const { container } = render(<MetricStat label="Lot size" value="65 shares" isSynthetic />);
+    const { container } = render(<MetricStat label="Lot size" value="65 shares" />);
     expect(await axe(container)).toHaveNoViolations();
   });
 

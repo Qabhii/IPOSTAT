@@ -5,11 +5,11 @@ import { formatGmpAmount, formatInstantIst, formatPercent } from "@/lib/research
 const MESSAGES: Record<Exclude<ResearchFailure, "not-found">, { title: string; body: string }> = {
   "not-connected": {
     title: "IPO data is not connected",
-    body: "This environment is not connected to the IPO STAT research service, so no IPO records are shown. IPO STAT never shows demo or substitute figures in their place.",
+    body: "This environment is not connected to the IPO STAT research service, so no IPO records are shown. IPO STAT does not show estimated or substitute figures in their place.",
   },
   "provider-not-configured": {
-    title: "No authorized data provider connected yet",
-    body: "The research service is running, but no licensed IPO data provider is connected. The IPO Guru API integration is built and awaits an owner-approved plan and key. Until then no IPO records are shown, and no demo or substitute figures are used.",
+    title: "IPO data source not connected yet",
+    body: "IPO STAT's research service is running, but its IPO data source is not connected yet. Until then no IPO records are shown, and no estimated or substitute figures are used.",
   },
   unavailable: {
     title: "IPO data is temporarily unavailable",

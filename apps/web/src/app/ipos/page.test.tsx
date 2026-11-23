@@ -25,14 +25,14 @@ beforeEach(() => {
 describe("IpoExplorerPage without data", () => {
   it.each([
     ["not-connected", "IPO data is not connected"],
-    ["provider-not-configured", "No authorized data provider connected yet"],
+    ["provider-not-configured", "IPO data source not connected yet"],
     ["unavailable", "IPO data is temporarily unavailable"],
     ["invalid-response", "IPO data could not be verified"],
   ] as const)("%s: shows an honest state and no table or figures", async (failure, title) => {
     client = stubClient({ catalogue: failure });
     const { container } = await renderExplorer();
     expect(screen.getByText(title)).toBeInTheDocument();
-    expect(screen.getByText(/never shows demo or substitute figures|no demo or substitute figures|Nothing is shown|not shown/)).toBeInTheDocument();
+    expect(screen.getByText(/estimated or substitute figures|Nothing is shown|not shown/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
     // No demo company names or synthetic records.
@@ -113,7 +113,7 @@ describe("IpoExplorerPage with research data", () => {
   it("keeps the third-party widget section, gated off outside next dev", async () => {
     await renderExplorer();
     expect(screen.getByRole("heading", { name: "Live grey market premium" })).toBeInTheDocument();
-    expect(screen.getByText(/turned off in this build/)).toBeInTheDocument();
+    expect(screen.getByText(/not enabled on this site/)).toBeInTheDocument();
   });
 
   it("has no detectable accessibility violations", async () => {

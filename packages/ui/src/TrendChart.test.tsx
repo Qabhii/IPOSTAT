@@ -28,7 +28,7 @@ describe("TrendChart", () => {
       />,
     );
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText(/No synthetic data points are available/)).toBeInTheDocument();
+    expect(screen.getByText(/No data points are available/)).toBeInTheDocument();
   });
 
   it("does not crash and still renders available points when some points are unavailable", () => {
@@ -79,7 +79,7 @@ describe("TrendChart", () => {
       />,
     );
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText(/No synthetic data points are available/)).toBeInTheDocument();
+    expect(screen.getByText(/No data points are available/)).toBeInTheDocument();
   });
 
   it("has no detectable accessibility violations", async () => {
@@ -205,7 +205,7 @@ describe("TrendChart", () => {
     ])("renders %s as dark-tone empty text, not the light-surface colour", (_name, points) => {
       render(<TrendChart title="t" description="d" tone="dark" points={points} />);
       const status = screen.getByRole("status");
-      expect(status).toHaveTextContent(/No synthetic data points are available/);
+      expect(status).toHaveTextContent(/No data points are available/);
       expect(status.className).toContain(EMPTY_STATE_TONES.dark);
       expect(status.className).not.toContain("text-ink-600");
     });

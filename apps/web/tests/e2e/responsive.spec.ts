@@ -68,7 +68,6 @@ test("phone: the header controls are keyboard-reachable in order with a visible 
     page.getByRole("link", { name: "Skip to main content" }),
     page.getByRole("link", { name: /IPO STAT/ }).first(),
     page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "IPO Explorer" }),
-    page.getByRole("button", { name: /More/ }),
   ];
   for (const locator of expected) {
     await page.keyboard.press("Tab");

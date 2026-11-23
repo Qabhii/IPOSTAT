@@ -6,7 +6,7 @@ export function ValueStrip() {
     {
       Icon: DatabaseIcon,
       title: "Source-attributed data",
-      body: "Every figure names its provider and when it was last updated. No demo data.",
+      body: "Every figure names its provider and when it was last updated.",
     },
     {
       Icon: LayersIcon,

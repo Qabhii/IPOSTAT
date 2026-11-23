@@ -8,10 +8,14 @@ import { NavBar } from "@/components/NavBar";
 import { SiteFooter } from "@/components/SiteFooter";
 import "./globals.css";
 
+const DESCRIPTION =
+  "Research Indian Mainboard and SME IPOs: price bands, lot sizes, subscription by investor category and unofficial grey market premium, each with its source and last-updated time.";
+
 export const metadata: Metadata = {
-  title: "IPO STAT (prototype)",
-  description:
-    "Synthetic-data prototype for Indian IPO and listed-stock research. No real financial data, accounts, or market feeds are present.",
+  title: { default: "IPO STAT — Indian IPO research", template: "%s | IPO STAT" },
+  description: DESCRIPTION,
+  applicationName: "IPO STAT",
+  openGraph: { title: "IPO STAT — Indian IPO research", description: DESCRIPTION, siteName: "IPO STAT", type: "website" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

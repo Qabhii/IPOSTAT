@@ -7,7 +7,9 @@
  * connected; real-data evidence must come from the real API, never this.
  *
  * Test hooks: catalogue search "upstream-down" and detail id
- * ipo_zzzzzzzzzzzzzzzzzzzz answer 503 upstream-unavailable.
+ * ipo_zzzzzzzzzzzzzzzzzzzz answer 503 upstream-unavailable; search
+ * "provider-unconfigured" answers 503 provider-not-configured; search
+ * "api-error" answers 500.
  */
 import { createServer } from "node:http";
 
@@ -101,6 +103,8 @@ createServer((req, res) => {
   if (url.pathname === "/v1/research/ipos") {
     const q = Object.fromEntries(url.searchParams);
     if (q.search === "upstream-down") return problem(res, 503, "upstream-unavailable");
+    if (q.search === "provider-unconfigured") return problem(res, 503, "provider-not-configured");
+    if (q.search === "api-error") return problem(res, 500, "internal");
     const needle = (q.search ?? "").toLowerCase();
     const sort = q.sort ?? "openDate";
     const sign = q.dir === "asc" ? 1 : -1;

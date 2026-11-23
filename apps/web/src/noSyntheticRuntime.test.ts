@@ -41,6 +41,21 @@ describe("no synthetic data on runtime paths", () => {
     });
   }
 
+  it("no runtime string or JSX text uses demo/prototype wording (comments excluded)", () => {
+    // `placeholder` is allowed here only as the technical HTML attribute/prop
+    // name; the rendered placeholder values are checked in userFacingCopy.test.
+    const wording = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fake|coming soon|soon)\b/i;
+    const offenders = FILES.flatMap((f) => {
+      const code = readFileSync(f, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[^:])\/\/.*$/gm, "$1")
+        .replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+      const m = wording.exec(code);
+      return m ? [`${path.relative(ROOT, f)}: "${m[0]}"`] : [];
+    });
+    expect(offenders).toEqual([]);
+  });
+
   it("the contracts runtime entry does not export the fixtures", () => {
     const index = readFileSync(path.join(ROOT, "packages/contracts/src/index.ts"), "utf8");
     expect(index).not.toMatch(/export \* from "\.\/fixtures"/);

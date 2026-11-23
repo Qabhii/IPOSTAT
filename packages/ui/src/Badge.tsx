@@ -20,15 +20,3 @@ export function Badge({ children, tone = "neutral" }: BadgeProps) {
     </span>
   );
 }
-
-/** Must accompany every view of synthetic/demo data per docs/PRODUCT_SPEC.md. */
-export function SyntheticDataBadge() {
-  return (
-    <Badge tone="warning">
-      <span role="img" aria-hidden="true">
-        ⚠
-      </span>
-      <span className="ml-1">Synthetic demo data — not real market information</span>
-    </Badge>
-  );
-}

@@ -6,7 +6,7 @@ const ROWS: Array<{ what: string; how: string }> = [
   { what: "IPO calendar, dates, price bands, lot sizes", how: "From an authorized data provider once connected, attributed on every page" },
   { what: "Grey market premium and its history", how: "Unofficial, always labelled and time-stamped" },
   { what: "Subscription by investor category", how: "Exchange figures as published; blanks stay blank" },
-  { what: "Missing or unavailable data", how: "Shown as missing, never as zero or demo values" },
+  { what: "Missing or unavailable data", how: "Shown as missing, never as zero or an estimate" },
 ];
 
 export function DataSourcesPanel() {

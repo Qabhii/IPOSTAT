@@ -77,7 +77,7 @@ export function TrendChart({
   const available = points.filter(isPlottable);
 
   if (available.length === 0) {
-    return <EmptyState tone={tone} message="No synthetic data points are available to chart yet." />;
+    return <EmptyState tone={tone} message="No data points are available to chart." />;
   }
 
   const colors = TREND_CHART_TONES[tone];

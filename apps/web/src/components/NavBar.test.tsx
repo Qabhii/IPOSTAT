@@ -1,62 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { describe, expect, it } from "vitest";
 import { NavBar } from "./NavBar";
 
 describe("NavBar", () => {
-  it("exposes a single primary navigation landmark", () => {
+  it("links only to sections that exist", () => {
     render(<NavBar />);
-    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/", "/ipos"]);
+    expect(within(nav).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("links the IPO STAT wordmark to the home page", () => {
-    render(<NavBar />);
-    expect(screen.getByRole("link", { name: /IPO STAT/ })).toHaveAttribute("href", "/");
-  });
-
-  it("links IPO Explorer to its real route", () => {
-    render(<NavBar />);
-    expect(screen.getByRole("link", { name: "IPO Explorer" })).toHaveAttribute("href", "/ipos");
-  });
-
-  it("shows unbuilt sections and Sign in as text marked 'coming soon', never as links or buttons", () => {
-    render(<NavBar />);
-    for (const label of ["Research", "Screeners", "Watchlist", "Dashboard", "Sign in"]) {
-      const item = screen.getByText(label, { exact: true });
-      expect(item.closest("li")).toHaveTextContent(/coming soon/i);
-      expect(screen.queryByRole("link", { name: new RegExp(label) })).not.toBeInTheDocument();
-    }
-    // The only button is the mobile "More" toggle; there is no sign-in button.
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /More/ })).toBeInTheDocument();
-  });
-
-  it("toggles the coming-soon list with a button that reports its expanded state", () => {
-    render(<NavBar />);
-    const toggle = screen.getByRole("button", { name: /More/ });
-    const list = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
-    expect(list).not.toBeNull();
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(list?.className).toMatch(/(^|\s)hidden(\s|$)/);
-
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(list?.className).not.toMatch(/(^|\s)hidden(\s|$)/);
-  });
-
-  it("closes the list on Escape and returns focus to the toggle", () => {
-    render(<NavBar />);
-    const toggle = screen.getByRole("button", { name: /More/ });
-    fireEvent.click(toggle);
-    fireEvent.keyDown(screen.getByRole("navigation", { name: "Primary" }), { key: "Escape" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveFocus();
-  });
-
-  it("has no detectable accessibility violations, closed or open", async () => {
+  it("does not advertise unbuilt features", () => {
     const { container } = render(<NavBar />);
-    expect(await axe(container)).toHaveNoViolations();
-    fireEvent.click(screen.getByRole("button", { name: /More/ }));
+    expect(container.textContent).not.toMatch(/soon|sign in|watchlist|dashboard|screener/i);
+  });
+
+  it("has no detectable accessibility violations", async () => {
+    const { container } = render(<NavBar />);
     expect(await axe(container)).toHaveNoViolations();
   });
 });

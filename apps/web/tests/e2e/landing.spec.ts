@@ -16,37 +16,12 @@ test("desktop and mobile: no horizontal overflow on the landing page", async ({
   expect(hasOverflow).toBe(false);
 });
 
-test("mobile: coming-soon sections are collapsed behind a 'More' toggle", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "only meaningful on the mobile project");
+test("desktop and mobile: the navigation lists only sections that exist", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Primary" });
-  const toggle = nav.getByRole("button", { name: /More/ });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(nav.getByText("Dashboard", { exact: true })).toBeHidden();
-
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByText("Dashboard", { exact: true })).toBeVisible();
-
-  await page.keyboard.press("Escape");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle).toBeFocused();
-});
-
-test("desktop: coming-soon sections are visible inline and the toggle is hidden", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "only meaningful on the desktop project");
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav.getByText("Dashboard", { exact: true })).toBeVisible();
-  await expect(nav.getByText("Sign in", { exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: /More/ })).toBeHidden();
+  await expect(nav.getByRole("link")).toHaveCount(2);
+  await expect(nav.getByRole("button")).toHaveCount(0);
+  expect(await nav.innerText()).not.toMatch(/soon|sign in|dashboard|watchlist|screener/i);
 });
 
 test("desktop and mobile: IPO Explorer is a real, always-visible nav link", async ({ page }) => {

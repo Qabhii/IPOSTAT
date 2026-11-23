@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { parseExplorerQuery, type RawExplorerParams } from "@ipo-stat/contracts";
 import { Badge, DataTable, Pagination } from "@ipo-stat/ui";
@@ -22,6 +23,11 @@ import { formatCrore, formatDate, formatPriceBand, STATUS_LABELS } from "@/lib/r
 function cellOrMissing(value: string | null, label?: string) {
   return value === null ? <MissingValue {...(label ? { label } : {})} /> : <span className="whitespace-nowrap">{value}</span>;
 }
+
+export const metadata: Metadata = {
+  title: "IPO Explorer",
+  description: "Browse Indian Mainboard and SME IPOs by category, status and name.",
+};
 
 export default async function IpoExplorerPage({ searchParams }: { searchParams: Promise<RawExplorerParams> }) {
   const query = parseExplorerQuery(await searchParams);

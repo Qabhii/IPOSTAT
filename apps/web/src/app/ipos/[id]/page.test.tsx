@@ -78,7 +78,7 @@ describe("IpoDetailPage", () => {
   it("shows an honest state, with no figures, when data is unavailable", async () => {
     client = stubClient({ detail: "provider-not-configured" });
     const { container } = await renderDetail();
-    expect(screen.getByText("No authorized data provider connected yet")).toBeInTheDocument();
+    expect(screen.getByText("IPO data source not connected yet")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
   });
 

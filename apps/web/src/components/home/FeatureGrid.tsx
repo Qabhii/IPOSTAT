@@ -1,22 +1,20 @@
 import Link from "next/link";
-import { FilterIcon, NoteIcon, PeopleIcon, SearchIcon, TrendIcon } from "./icons";
+import { PeopleIcon, SearchIcon, TrendIcon } from "./icons";
 
 type Feature = {
   title: string;
   body: string;
   Icon: (p: { className?: string }) => React.ReactElement;
-} & ({ status: "available"; href: string; linkLabel: string } | { status: "soon" });
+  href: string;
+  linkLabel: string;
+};
 
-/**
- * Product capabilities. Built features link to where they actually are;
- * planned ones are labelled "Coming soon" and are not links.
- */
+/** Product capabilities that exist today, each linking to where it is. */
 const FEATURES: Feature[] = [
   {
     title: "IPO Explorer",
     body: "Browse Mainboard and SME IPOs with filters, search and sorting.",
     Icon: SearchIcon,
-    status: "available",
     href: "/ipos",
     linkLabel: "Open explorer",
   },
@@ -24,7 +22,6 @@ const FEATURES: Feature[] = [
     title: "GMP History",
     body: "Follow unofficial grey-market premium readings over time, gaps included, on each IPO's page.",
     Icon: TrendIcon,
-    status: "available",
     href: "/ipos",
     linkLabel: "Choose an IPO",
   },
@@ -32,21 +29,8 @@ const FEATURES: Feature[] = [
     title: "Subscription Analysis",
     body: "See subscription by investor category, exactly as the exchanges publish it.",
     Icon: PeopleIcon,
-    status: "available",
     href: "/ipos",
     linkLabel: "Choose an IPO",
-  },
-  {
-    title: "Advanced Screeners",
-    body: "Custom filters across IPO and listed-stock data.",
-    Icon: FilterIcon,
-    status: "soon",
-  },
-  {
-    title: "Research Insights",
-    body: "Issue notes and research summaries.",
-    Icon: NoteIcon,
-    status: "soon",
   },
 ];
 
@@ -61,7 +45,7 @@ export function FeatureGrid() {
           <span aria-hidden="true" className="mt-5 block h-0.5 w-14 bg-brand-500" />
         </div>
 
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feature) => (
             <li
               key={feature.title}
@@ -73,21 +57,13 @@ export function FeatureGrid() {
               <h3 className="font-semibold text-ink-950">{feature.title}</h3>
               <p className="mt-1 flex-1 text-sm leading-relaxed text-ink-600">{feature.body}</p>
               <div className="mt-4">
-                {feature.status === "available" ? (
-                  <Link
-                    href={feature.href}
-                    className="inline-flex min-h-10 items-center gap-1 rounded-sm text-sm font-semibold text-brand-700 hover:text-brand-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                  >
-                    {feature.linkLabel}
-                    <span className="sr-only">: {feature.title}</span> <span aria-hidden="true">→</span>
-                  </Link>
-                ) : (
-                  <span className="inline-flex min-h-10 items-center">
-                    <span className="rounded-full bg-ink-50 px-2.5 py-1 text-xs font-semibold text-ink-700">
-                      Coming soon
-                    </span>
-                  </span>
-                )}
+                <Link
+                  href={feature.href}
+                  className="inline-flex min-h-10 items-center gap-1 rounded-sm text-sm font-semibold text-brand-700 hover:text-brand-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                >
+                  {feature.linkLabel}
+                  <span className="sr-only">: {feature.title}</span> <span aria-hidden="true">→</span>
+                </Link>
               </div>
             </li>
           ))}

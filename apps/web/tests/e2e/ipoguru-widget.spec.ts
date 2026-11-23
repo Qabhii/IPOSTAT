@@ -22,7 +22,7 @@ test.describe("IPO Guru GMP widget", () => {
       if (new URL(request.url()).hostname.endsWith("ipoguru.in")) thirdParty.push(request.url());
     });
     await page.goto("/ipos");
-    await expect(page.getByText(/turned off in this build/)).toBeVisible();
+    await expect(page.getByText(/not enabled on this site/)).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(0);
     expect(thirdParty).toEqual([]);
   });

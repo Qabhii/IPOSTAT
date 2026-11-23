@@ -159,7 +159,7 @@ describe("IPOGuruGMPWidget", () => {
   it("renders no frame and makes no provider request when the release gate is off", () => {
     const { container } = render(<IPOGuruGMPWidget enabled={false} />);
     expect(container.querySelector("iframe")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("turned off in this build");
+    expect(screen.getByRole("status")).toHaveTextContent("not enabled on this site");
   });
 
   it("has no detectable accessibility violations", async () => {

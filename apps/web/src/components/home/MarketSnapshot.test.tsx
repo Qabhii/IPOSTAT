@@ -16,7 +16,7 @@ describe("MarketSnapshot", () => {
   it("shows one honest state and no figures when there is no data", async () => {
     client = stubClient({ catalogue: "provider-not-configured" });
     const { container } = render(await MarketSnapshot());
-    expect(screen.getByText("No authorized data provider connected yet")).toBeInTheDocument();
+    expect(screen.getByText("IPO data source not connected yet")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
   });

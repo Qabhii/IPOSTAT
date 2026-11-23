@@ -37,16 +37,16 @@ describe("LandingPage", () => {
   it("explains where data comes from, without figures", () => {
     render(<LandingPage />);
     const panel = screen.getByRole("region", { name: "What you see, and where it comes from" });
-    expect(within(panel).getByText(/never as zero or demo values/)).toBeInTheDocument();
+    expect(within(panel).getByText(/never as zero or an estimate/)).toBeInTheDocument();
   });
 
-  it("marks planned features as 'Coming soon' without links", () => {
+  it("lists only features that exist, each linking to a real page", () => {
     render(<LandingPage />);
-    for (const title of ["Advanced Screeners", "Research Insights"]) {
-      const card = screen.getByRole("heading", { name: title }).closest("li")!;
-      expect(within(card).getByText("Coming soon")).toBeInTheDocument();
-      expect(within(card).queryByRole("link")).not.toBeInTheDocument();
-    }
+    const list = screen.getByRole("heading", { name: /focused IPO research suite/ }).closest("section")!;
+    const cards = within(list).getAllByRole("listitem");
+    expect(cards).toHaveLength(3);
+    for (const card of cards) expect(within(card).getByRole("link")).toHaveAttribute("href", "/ipos");
+    expect(list.textContent).not.toMatch(/soon/i);
   });
 
   it("makes no recommendation, return, or user-statistic claims", () => {
