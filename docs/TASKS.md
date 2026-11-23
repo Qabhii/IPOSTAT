@@ -93,6 +93,18 @@ Stage 2 approval must explicitly identify whether package installation and local
 
 Proposed Stage 2 exit: module boundaries enforced by tooling; relevant local checks pass; synthetic data rules enforced; identity/authorization/employee module design reviewed; Codex review blockers resolved; owner approves before Stage 3.
 
+### A07 — local-only real-data integration (Approval A07, 2026-11-23)
+
+Local development and testing only; see `DECISIONS.md` A07 for scope, exclusions and the exact blockers.
+
+| Task | Implementer / reviewer | Status | Deliverable and evidence |
+| --- | --- | --- | --- |
+| A07-01 | Claude / Codex | Implemented, awaiting independent review | `IPOGuruGMPWidget` on the IPO Explorer: sandboxed provider iframe, provider resize protocol, loading/unavailable/off states, attribution and unofficial / not-advice labels, local-only release gate. Unit/component tests, default E2E (no third-party requests) and live E2E (`IPOSTAT_E2E_LIVE_WIDGET=1`) |
+| A07-02 | Claude / Codex | BLOCKED (owner: Xflot commercial licence or another licensed source) | Xflot adapter and ingestion. Only terms, reachability and schema shape were verified; no adapter, no stored data |
+| A07-03 | Claude / Codex | BLOCKED (owner: O-3 / Amendment B role provisioning; and A07-02) | Database-backed research catalogue and detail services |
+| A07-04 | Claude / Codex | BLOCKED (A07-02, A07-03) | Explorer and Detail pages on the real research service |
+| A07-05 | Owner | PENDING | Release decision for the widget, after resolving the IPO Guru widgets-page vs Terms conflict |
+
 ### Stage 3 — regulated NBFC partner integration (proposed, gated)
 
 Scope unchanged from the existing P11/D11 gating: integration only after a new threat model, authorized-partner verification, and separate legal, security, privacy, and owner approval. Renumbering this as "Stage 3" does not move it earlier in practice and does not imply it follows automatically once Stage 2 completes — D11's approval chain is the actual entry condition, not the stage label.

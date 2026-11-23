@@ -1,6 +1,6 @@
 # IPO STAT — Claude Code instructions
 
-Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope), plus only the **Stage 2A.1 local backend foundation** under Approval A06; see `docs/TASKS.md`
+Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope), plus only the **Stage 2A.1 local backend foundation** under Approval A06 and the **local-only real-data integration** under Approval A07 (2026-11-23; only the IPO Guru widget is implemented, the rest is blocked — see `docs/DECISIONS.md` A07); see `docs/TASKS.md`
 
 Product and architecture approval: **PARTIALLY APPROVED** — see `docs/DECISIONS.md` Approval A01 for exactly what is approved (D12–D21 and the Stage 1 frontend-UI-shell scope); all other product/architecture decisions remain PROPOSED and unapproved
 

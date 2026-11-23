@@ -1,6 +1,6 @@
 # IPO STAT — agent governance
 
-Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope), plus only the **Stage 2A.1 local backend foundation** under Approval A06 (`docs/DECISIONS.md`)
+Project status: **STAGE 1 IN PROGRESS** (frontend UI-shell scope), plus only the **Stage 2A.1 local backend foundation** under Approval A06 and the **local-only real-data integration** under Approval A07 (2026-11-23; only the IPO Guru widget is implemented, the rest is blocked — see `docs/DECISIONS.md` A07) (`docs/DECISIONS.md`)
 
 Baseline date: 2026-11-11 (Asia/Kolkata)  
 Product and architecture approval: **PARTIALLY APPROVED** — Approval A01 (`docs/DECISIONS.md`) covers D12–D21 and the Stage 1 frontend-UI-shell scope; all other product/architecture decisions remain PROPOSED and unapproved  
