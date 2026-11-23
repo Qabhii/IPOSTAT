@@ -30,6 +30,8 @@ import { assertNoBody, assertNoOrigin, assertUrlLength } from "./http/guards.ts"
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody, type ProblemSlug } from "./http/problem.ts";
 import type { ServiceAuthenticator, ServiceIdentity } from "./http/service-auth.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
+import { registerResearchRoutes } from "./modules/research/routes.ts";
+import type { ResearchService } from "./modules/research/service.ts";
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -46,6 +48,8 @@ export interface AppOptions {
   authenticator: ServiceAuthenticator;
   logLevel: string;
   requestTimeoutMs: number;
+  /** Read-only research data; an unconfigured service answers 503 provider-not-configured. */
+  research: ResearchService;
   logStream?: LogSink;
 }
 
@@ -197,6 +201,7 @@ export function buildApp(options: AppOptions): AppHandle {
   });
 
   registerHealthRoutes(app, { pool: options.pool, isShuttingDown: () => shuttingDown });
+  registerResearchRoutes(app, { research: options.research });
 
   return {
     app,

@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "error": "plan_upgrade_required",
+  "message": "Day-wise GMP trend series is not included in the Basic plan. Upgrade to Standard to access it.",
+  "required_scope": "gmp_history",
+  "your_plan": "basic",
+  "upgrade_to": "standard",
+  "upgrade": "https://www.ipoguru.in/ipo-gmp-details-developer-api#pricing"
+}

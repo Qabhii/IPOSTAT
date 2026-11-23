@@ -1,0 +1,41 @@
+{
+  "success": true,
+  "plan": "basic",
+  "data": {
+    "slug": "skyways-air-services-ipo",
+    "name": "Skyways Air Services",
+    "type": "Mainboard",
+    "status": "Closed",
+    "is_listed": true,
+    "timeline": {
+      "open_date": "2026-08-24",
+      "close_date": "2026-08-27",
+      "allotment_date": "2026-08-28",
+      "refund_date": "2026-08-31",
+      "credit_to_demat_date": "2026-08-31",
+      "listing_date": "2026-09-01"
+    },
+    "issue": {
+      "issue_size": "582.8",
+      "issue_price": "138",
+      "price_band": "131-138",
+      "price_min": 131,
+      "price_max": 138,
+      "face_value": "10",
+      "lot_size": 100,
+      "min_investment": 13800,
+      "sale_type": "Fresh capital cum OFS",
+      "listing_on": "BSE, NSE",
+      "bse_scrip_code": "7903",
+      "nse_symbol": "SKYWAYS.NS"
+    },
+    "listing": {
+      "listing_price": "124",
+      "listing_gain_percent": -10.14,
+      "cmp": "126.46",
+      "cmp_adjust_factor": 1,
+      "current_gain_percent": -8.36
+    },
+    "web_url": "https://www.ipoguru.in/ipo/skyways-air-services-ipo"
+  }
+}

@@ -8,6 +8,9 @@ import { createPool } from "./db/pool.ts";
 import { ServiceAuthenticator } from "./http/service-auth.ts";
 import { createShutdown } from "./lifecycle.ts";
 import { safeError } from "./logging/logger.ts";
+import { IpoGuruClient, ProviderError } from "./modules/providers/ipoguru/client.ts";
+import { createIpoGuruSource } from "./modules/providers/ipoguru/source.ts";
+import { ResearchService } from "./modules/research/service.ts";
 
 async function main(): Promise<void> {
   let config;
@@ -27,13 +30,51 @@ async function main(): Promise<void> {
   let poolLogger: { warn(obj: object, msg: string): void } = { warn: () => undefined };
   const pool = createPool(config, { warn: (obj, msg) => poolLogger.warn(obj, msg) });
 
+  // Late-bound so research logs go through the app logger created below.
+  let researchLog: { warn(obj: object, msg: string): void } = { warn: () => undefined };
+  const source =
+    config.IPOGURU_ENABLED && config.IPOGURU_API_KEY
+      ? createIpoGuruSource({
+          client: new IpoGuruClient({
+            apiKey: config.IPOGURU_API_KEY,
+            timeoutMs: config.IPOGURU_TIMEOUT_MS,
+            maxPerMinute: config.IPOGURU_MAX_PER_MINUTE,
+          }),
+          catalogueMonths: config.IPOGURU_CATALOGUE_MONTHS,
+          // Slugs and issue codes only: never row values.
+          onQuarantinedRows: (rows) =>
+            researchLog.warn({ provider: "ipoguru", quarantined: rows.slice(0, 20) }, "provider rows quarantined"),
+        })
+      : null;
+  const research = new ResearchService(source, {
+    freshSeconds: config.IPOGURU_CACHE_SECONDS,
+    maxStaleSeconds: config.IPOGURU_MAX_STALE_SECONDS,
+    onProviderError: (error, operation) =>
+      researchLog.warn(
+        {
+          provider: "ipoguru",
+          operation,
+          error: safeError(error),
+          // A fixed enum value and an HTTP status: never a URL, key or body.
+          ...(error instanceof ProviderError ? { kind: error.kind, status: error.status } : {}),
+        },
+        "provider request failed",
+      ),
+  });
+
   const handle = buildApp({
     pool,
     authenticator,
+    research,
     logLevel: config.LOG_LEVEL,
     requestTimeoutMs: config.REQUEST_TIMEOUT_MS,
   });
   poolLogger = handle.app.log;
+  researchLog = handle.app.log;
+  handle.app.log.info(
+    { provider: "ipoguru", configured: source !== null },
+    source ? "research provider configured" : "no research provider configured; research routes answer 503",
+  );
 
   const shutdown = createShutdown({
     handle,

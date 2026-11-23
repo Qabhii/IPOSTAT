@@ -132,10 +132,38 @@ const apiShape = {
   }),
   REQUEST_TIMEOUT_MS: intFromString("REQUEST_TIMEOUT_MS", 1_000, 60_000, 10_000),
   SHUTDOWN_TIMEOUT_MS: intFromString("SHUTDOWN_TIMEOUT_MS", 1_000, 60_000, 10_000),
+  // IPO Guru provider (A07/master directive). Off unless explicitly enabled
+  // with a key; the key is validated for shape only and never echoed.
+  IPOGURU_ENABLED: z
+    .enum(["true", "false"], { message: "IPOGURU_ENABLED must be true or false" })
+    .optional()
+    .transform((v) => v === "true"),
+  IPOGURU_API_KEY: z
+    .string()
+    .optional()
+    .superRefine((raw, ctx) => {
+      if (raw === undefined || raw === "") return;
+      if (raw.length < 16 || raw.length > 256 || !/^[\x21-\x7e]+$/.test(raw)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "IPOGURU_API_KEY must be 16 to 256 printable characters without spaces",
+        });
+      }
+    }),
+  // Freshness 5-15 minutes, per the provider's published caching guidance.
+  IPOGURU_CACHE_SECONDS: intFromString("IPOGURU_CACHE_SECONDS", 300, 900, 600),
+  IPOGURU_MAX_STALE_SECONDS: intFromString("IPOGURU_MAX_STALE_SECONDS", 900, 7_200, 3_600),
+  IPOGURU_TIMEOUT_MS: intFromString("IPOGURU_TIMEOUT_MS", 1_000, 20_000, 8_000),
+  IPOGURU_MAX_PER_MINUTE: intFromString("IPOGURU_MAX_PER_MINUTE", 1, 40, 20),
+  IPOGURU_CATALOGUE_MONTHS: intFromString("IPOGURU_CATALOGUE_MONTHS", 1, 24, 6),
 };
 
 const databaseSchema = z.object(databaseShape);
-const apiSchema = z.object(apiShape);
+const apiSchema = z.object(apiShape).superRefine((v, ctx) => {
+  if (v.IPOGURU_ENABLED && !v.IPOGURU_API_KEY) {
+    ctx.addIssue({ code: "custom", message: "IPOGURU_API_KEY is required when IPOGURU_ENABLED=true" });
+  }
+});
 
 /** The validated URL is exposed only as structured fields under `database`. */
 type WithDatabase<T> = Omit<T, "DATABASE_URL"> & { database: PgConnection };

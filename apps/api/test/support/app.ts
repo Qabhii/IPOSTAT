@@ -8,6 +8,7 @@ import pg from "pg";
 import { buildApp, type AppHandle } from "../../src/app.ts";
 import { ServiceAuthenticator } from "../../src/http/service-auth.ts";
 import { pgClientConfig } from "../../src/db/connection.ts";
+import { ResearchService } from "../../src/modules/research/service.ts";
 
 /** A fresh synthetic token per call; never a real credential. */
 export function syntheticToken(): string {
@@ -55,7 +56,9 @@ export interface TestApp extends AppHandle {
   pool: pg.Pool;
 }
 
-export function createTestApp(options: { pool?: pg.Pool; logLevel?: string } = {}): TestApp {
+export function createTestApp(
+  options: { pool?: pg.Pool; logLevel?: string; research?: ResearchService } = {},
+): TestApp {
   const token = syntheticToken();
   const logs = new LogCapture();
   const pool = options.pool ?? unreachablePool();
@@ -64,6 +67,8 @@ export function createTestApp(options: { pool?: pg.Pool; logLevel?: string } = {
     authenticator: new ServiceAuthenticator(token),
     logLevel: options.logLevel ?? "info",
     requestTimeoutMs: 5_000,
+    // No provider unless a test supplies one: research routes answer 503.
+    research: options.research ?? new ResearchService(null, { freshSeconds: 600, maxStaleSeconds: 3_600 }),
     logStream: logs,
   });
   return { ...handle, token, logs, pool };

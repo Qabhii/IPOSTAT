@@ -1,0 +1,43 @@
+{
+  "success": true,
+  "plan": "standard",
+  "count": 1,
+  "data": [
+    {
+      "slug": "varmora-granito-ipo",
+      "name": "Varmora Granito",
+      "display_name": "Varmora Granito",
+      "type": "Mainboard",
+      "sub_type": "Equity",
+      "status": "Open",
+      "is_listed": false,
+      "logo": "https://www.ipoguru.in/storage/logos/varmora-granito-ipo.webp",
+      "open_date": "2026-09-22",
+      "close_date": "2026-09-24",
+      "allotment_date": "2026-09-25",
+      "listing_date": "2026-09-29",
+      "price_band": "140-148",
+      "price_min": 140,
+      "price_max": 148,
+      "issue_price": "148",
+      "issue_size": "708.02",
+      "lot_size": 101,
+      "min_investment": 14948,
+      "gmp": {
+        "price": "7.5",
+        "percentage": "5.07",
+        "kostak": null,
+        "subject_to_sauda": "700,,9800",
+        "estimated_listing_price": 155.5,
+        "updated_at": "2026-09-22T07:06:09.000000Z",
+        "updated_at_label": "22 Sep 2026, 12:36 PM IST"
+      },
+      "subscription_total": "0.07",
+      "listing_price": null,
+      "listing_gain_percent": null,
+      "cmp": null,
+      "current_gain_percent": null,
+      "web_url": "https://www.ipoguru.in/ipo/varmora-granito-ipo"
+    }
+  ]
+}

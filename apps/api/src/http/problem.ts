@@ -68,6 +68,16 @@ export const PROBLEMS = {
     title: "Internal error",
     detail: "An unexpected error occurred.",
   },
+  "provider-not-configured": {
+    status: 503,
+    title: "No data provider configured",
+    detail: "No authorized IPO data provider is configured for this service.",
+  },
+  "upstream-unavailable": {
+    status: 503,
+    title: "Data provider unavailable",
+    detail: "The IPO data provider is unavailable and no usable copy is held. Retry later.",
+  },
   unavailable: {
     status: 503,
     title: "Service unavailable",

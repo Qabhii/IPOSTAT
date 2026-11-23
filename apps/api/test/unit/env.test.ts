@@ -146,3 +146,31 @@ describe("parseDatabaseConfig", () => {
     expect(Object.keys(config)).not.toContain("SVC_WEB_TOKEN");
   });
 });
+
+describe("IPO Guru provider settings (A07/master directive)", () => {
+  const KEY = "synthetic-provider-key-0123456789";
+
+  it("keeps the provider off by default, with documented-safe defaults", () => {
+    const config = parseApiConfig(valid());
+    expect(config.IPOGURU_ENABLED).toBe(false);
+    expect(config.IPOGURU_CACHE_SECONDS).toBe(600);
+    expect(config.IPOGURU_MAX_PER_MINUTE).toBe(20);
+  });
+
+  it("requires a key when enabled, and never echoes the key in problems", () => {
+    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "true" })))).toContain(
+      "IPOGURU_API_KEY is required when IPOGURU_ENABLED=true",
+    );
+    const bad = "short key with spaces";
+    const problems = problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "true", IPOGURU_API_KEY: bad })));
+    expect(problems.join("\n")).not.toContain(bad);
+    expect(parseApiConfig(valid({ IPOGURU_ENABLED: "true", IPOGURU_API_KEY: KEY })).IPOGURU_ENABLED).toBe(true);
+  });
+
+  it("bounds freshness to the provider's 5-15 minute caching guidance and rate to the top plan", () => {
+    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_CACHE_SECONDS: "60" })))).toHaveLength(1);
+    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_CACHE_SECONDS: "3600" })))).toHaveLength(1);
+    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_MAX_PER_MINUTE: "100" })))).toHaveLength(1);
+    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "yes" })))).toHaveLength(1);
+  });
+});

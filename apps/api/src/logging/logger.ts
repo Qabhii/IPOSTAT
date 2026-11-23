@@ -116,6 +116,8 @@ export const LOGGABLE_ERROR_TYPES: ReadonlySet<string> = new Set([
   "SqlLexError",
   "HttpProblem",
   "UnsafePgEnvironmentError",
+  "ProviderError",
+  "ResearchUnavailable",
 ]);
 
 export interface SafeErrorLog {

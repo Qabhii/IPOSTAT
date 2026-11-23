@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "plan": "pro",
+  "data": {
+    "summary": {
+      "current": { "price": "32", "percentage": "23.19", "estimated_listing_price": 170 },
+      "high": { "price": 39.5, "date": "2026-08-31" },
+      "low": { "price": 32, "date": "2026-09-01" },
+      "first": { "price": 32, "date": "2026-08-31" },
+      "days": 2,
+      "points": 4,
+      "issue_price": 138
+    },
+    "trend": [
+      {
+        "date": "2026-08-31",
+        "price": "32",
+        "price_value": 32,
+        "percentage": "23.19",
+        "kostak": null,
+        "subject_to_sauda": null,
+        "estimated_listing_price": 170
+      }
+    ],
+    "timeline": []
+  }
+}
