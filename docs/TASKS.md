@@ -105,6 +105,11 @@ Local development and testing only; see `DECISIONS.md` A07 for scope, exclusions
 | A07-04 | Claude / Codex | BLOCKED (A07-02, A07-03) | Explorer and Detail pages on the real research service |
 | A07-05 | Owner | PENDING | Release decision for the widget, after resolving the IPO Guru widgets-page vs Terms conflict |
 
+Follow-up (2026-11-23):
+- A07-01: the author found and fixed a hydration race before review (`976863f`). The review package is `docs/reviews/a07/A07-01_REVIEW_REQUEST.md`; Codex verdict pending.
+- A07-03: the smallest O-3 approval wording is in `docs/stage-2/O3_OWNER_APPROVAL_REQUEST.md`; owner decision pending.
+- A07-02: provider letters and the IPO Guru API comparison are in `docs/providers/PROVIDER_PERMISSION_REQUESTS.md`; not sent.
+
 ### Stage 3 — regulated NBFC partner integration (proposed, gated)
 
 Scope unchanged from the existing P11/D11 gating: integration only after a new threat model, authorized-partner verification, and separate legal, security, privacy, and owner approval. Renumbering this as "Stage 3" does not move it earlier in practice and does not imply it follows automatically once Stage 2 completes — D11's approval chain is the actual entry condition, not the stage label.
