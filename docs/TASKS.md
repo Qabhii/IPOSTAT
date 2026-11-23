@@ -125,6 +125,17 @@ Each acceptance state is tracked separately. "Done" here means the code is done 
 | Records persisted in PostgreSQL | BLOCKED (O-3 roles, and written storage rights from IPO Guru) | No domain schema; data is held in an in-memory cache within the provider's 5–15 minute guidance |
 | Frontend rendering real records | BLOCKED (depends on credentials) | Real stack shows the honest `provider-not-configured` state |
 
+Master product directive (2026-11-24), separate acceptance states:
+
+| Milestone | Code | Provider access | Live data fetched | Stored under rights | Pages on real data | Reviewed | Owner accepted |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 Product preservation (nav, premium layout, honest states) | Done (`7249e0c`) | n/a | n/a | n/a | n/a | No | No |
+| 2 IPO Guru connection | Done (`0e82e5e`, lifecycle fix `8fb2f8b`) | BLOCKED: no key | No | n/a | No | No | No |
+| 3 Historical database | Not started | — | — | BLOCKED: O-3 and storage rights | — | — | — |
+| 4 Lifecycle sync | Done in-memory (`8fb2f8b`); persistence and restart recovery wait for milestone 3 | BLOCKED: no key | No | No | — | No | No |
+| 5 Native GMP and research experience | Done (`99e4c58`) | BLOCKED | No | n/a | No | No | No |
+| 6 Comparison and analytics | Comparison and GMP ranking done (`99e4c58`); historical analytics need milestone 3 | BLOCKED | No | No | No | No | No |
+
 IPO Guru widget note: on 2026-11-23, after repeated automated E2E runs, the provider frame showed headless Chromium "Automated access to this site is not permitted". Live widget checks are now owner-approved and rare only.
 
 ### Stage 3 — regulated NBFC partner integration (proposed, gated)
