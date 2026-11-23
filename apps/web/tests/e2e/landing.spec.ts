@@ -16,12 +16,37 @@ test("desktop and mobile: no horizontal overflow on the landing page", async ({
   expect(hasOverflow).toBe(false);
 });
 
-test("desktop and mobile: the navigation lists only sections that exist", async ({ page }) => {
+test("mobile: planned sections are collapsed behind a 'More' toggle", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "only meaningful on the mobile project");
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav.getByRole("link")).toHaveCount(2);
-  await expect(nav.getByRole("button")).toHaveCount(0);
-  expect(await nav.innerText()).not.toMatch(/soon|sign in|dashboard|watchlist|screener/i);
+  const toggle = nav.getByRole("button", { name: /More/ });
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.getByText("Dashboard", { exact: true })).toBeHidden();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByText("Dashboard", { exact: true })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeFocused();
+});
+
+test("desktop: planned sections are visible inline and the toggle is hidden", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "only meaningful on the desktop project");
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByText("Dashboard", { exact: true })).toBeVisible();
+  await expect(nav.getByText("Sign in", { exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: /More/ })).toBeHidden();
 });
 
 test("desktop and mobile: IPO Explorer is a real, always-visible nav link", async ({ page }) => {
@@ -54,17 +79,19 @@ test("keyboard: Tab reaches the skip link first, then the logo link, both with a
   expect(parseFloat(outline.outlineWidth)).toBeGreaterThan(0);
 });
 
-test("homepage: no demo content, real CTA, data-source panel and market snapshot render", async ({ page }) => {
+test("homepage: premium composition renders with a research preview and snapshot cards, no demo content", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Research IPOs with Clarity and Confidence in India",
   );
   await expect(page.getByRole("link", { name: /Explore IPOs/ })).toHaveAttribute("href", "/ipos");
-  await expect(page.getByRole("link", { name: /View Research Demo/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "What you see, and where it comes from" })).toBeVisible();
-  for (const name of ["Open now", "Upcoming", "Recently closed", "Recently listed"]) {
+  const preview = page.getByRole("figure");
+  await expect(preview).toBeVisible();
+  await expect(preview.getByRole("link", { name: /Open full research/ })).toHaveAttribute("href", /\/ipos\/ipo_[a-z2-7]{20}$/);
+  for (const name of ["Highest latest GMP", "Upcoming IPOs", "Subscription snapshot"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
+  expect(await page.locator(".grid.grid-cols-1.gap-5 > section").count()).toBe(3);
   const html = await page.content();
   expect(html).not.toMatch(/demo-mb-|\(synthetic\)|synthetic demo data/i);
 });

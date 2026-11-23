@@ -23,30 +23,34 @@ beforeEach(() => {
 });
 
 describe("IpoDetailPage", () => {
-  it("renders the issue, timeline, subscription, GMP, listing and source", async () => {
+  it("renders the research layout: summary band, subscription, dates, GMP, issue details and source", async () => {
     await renderDetail();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Fixture Alpha Test Ltd");
-    expect(screen.getByText("₹140 – ₹148")).toBeInTheDocument();
-    expect(screen.getByText("101 shares")).toBeInTheDocument();
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "IPO Explorer" })).toHaveAttribute("href", "/ipos");
+    const band = screen.getByRole("banner");
+    for (const label of ["Price band", "Lot size", "Open date", "Close date"]) expect(within(band).getByText(label)).toBeInTheDocument();
+    expect(within(band).getByText("₹140 – ₹148")).toBeInTheDocument();
+    expect(within(band).getByText("101 shares")).toBeInTheDocument();
+    for (const name of ["Subscription by category", "Important dates", "GMP history", "Issue details", "Source and methodology"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    }
     expect(screen.getByText("₹14,948")).toBeInTheDocument();
-    const timeline = screen.getByRole("heading", { name: "Timeline" }).closest("section")!;
-    expect(within(timeline).getByText("20 Nov 2026")).toBeInTheDocument();
     expect(screen.getByText("Not listed yet.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Source page/ })).toHaveAttribute(
-      "href",
-      "https://www.ipoguru.in/ipo/fixture-alpha-test-ipo",
-    );
-    expect(screen.getByText(/does not predict or guarantee listing price/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Source page/ })).toHaveAttribute("href", "https://www.ipoguru.in/ipo/fixture-alpha-test-ipo");
+    expect(screen.getByText(/Last updated 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
+    expect(screen.getAllByText(/does not predict or guarantee listing price/).length).toBeGreaterThan(0);
   });
 
-  it("shows only published subscription categories, a blank as missing (not zero)", async () => {
+  it("shows only published subscription categories as bars, a blank as not published (not zero)", async () => {
     await renderDetail();
-    const table = screen.getByRole("table", { name: /Subscription by investor category/ });
-    expect(within(table).getAllByRole("row")).toHaveLength(4); // header + 3 published categories
-    const retail = within(table).getByText("Retail").closest("tr")!;
-    expect(retail).toHaveTextContent("Blank in exchange data");
+    const section = screen.getByRole("heading", { name: "Subscription by category" }).closest("section")!;
+    expect(within(section).getAllByRole("listitem")).toHaveLength(3);
+    const retail = within(section).getByText("RETAIL").closest("li")!;
+    expect(retail).toHaveTextContent("Not published");
     expect(retail).not.toHaveTextContent("0×");
-    expect(within(table).queryByText(/NII/)).not.toBeInTheDocument();
+    expect(within(section).getByText("0.5×")).toBeInTheDocument();
+    expect(within(section).queryByText("NII")).not.toBeInTheDocument();
   });
 
   it("plots GMP history with a real gap and keeps zero and negative readings", async () => {
@@ -65,7 +69,7 @@ describe("IpoDetailPage", () => {
     });
     await renderDetail();
     expect(screen.getByText(/GMP history is not included in IPO STAT’s current data plan/)).toBeInTheDocument();
-    expect(screen.getByText(/Subscription data is unavailable from the provider right now/)).toBeInTheDocument();
+    expect(screen.getByText(/Subscription figures are unavailable from the provider right now/)).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /GMP history/ })).not.toBeInTheDocument();
   });
 
@@ -75,9 +79,10 @@ describe("IpoDetailPage", () => {
     await expect(renderDetail("demo-mb-01")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("shows an honest state, with no figures, when data is unavailable", async () => {
+  it("keeps the summary band and shows an honest state, with no figures, when data is unavailable", async () => {
     client = stubClient({ detail: "provider-not-configured" });
     const { container } = await renderDetail();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("IPO research");
     expect(screen.getByText("IPO data source not connected yet")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
   });

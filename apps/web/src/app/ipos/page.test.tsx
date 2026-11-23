@@ -24,18 +24,18 @@ beforeEach(() => {
 
 describe("IpoExplorerPage without data", () => {
   it.each([
-    ["not-connected", "IPO data is not connected"],
-    ["provider-not-configured", "IPO data source not connected yet"],
-    ["unavailable", "IPO data is temporarily unavailable"],
-    ["invalid-response", "IPO data could not be verified"],
-  ] as const)("%s: shows an honest state and no table or figures", async (failure, title) => {
+    ["not-connected", "Live IPO data is not connected yet. No figures are shown."],
+    ["provider-not-configured", "Live IPO data is not connected yet. No figures are shown."],
+    ["unavailable", "Live IPO data is temporarily unavailable. Please try again shortly."],
+    ["invalid-response", "IPO data could not be verified, so none is shown."],
+  ] as const)("%s: keeps the Explorer layout with an honest state in the results area and no figures", async (failure, message) => {
     client = stubClient({ catalogue: failure });
     const { container } = await renderExplorer();
-    expect(screen.getByText(title)).toBeInTheDocument();
-    expect(screen.getByText(/estimated or substitute figures|Nothing is shown|not shown/)).toBeInTheDocument();
+    const results = screen.getByRole("heading", { name: "IPOs" }).closest("section")!;
+    expect(within(results).getByRole("status")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Search by name")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
-    // No demo company names or synthetic records.
     expect(container.textContent).not.toMatch(/Demo [A-Z]|\(synthetic\)/);
   });
 });

@@ -13,7 +13,7 @@ const linkClass =
 export function SiteFooter() {
   return (
     <footer className="bg-ink-950 text-ink-300">
-      <div className="mx-auto grid max-w-page gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr] lg:px-8">
+      <div className="mx-auto grid max-w-page gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr] lg:px-8">
         <div className="space-y-3">
           <Wordmark />
           <p className="max-w-sm text-sm leading-relaxed">
@@ -37,6 +37,11 @@ export function SiteFooter() {
             </li>
           </ul>
         </nav>
+
+        <div className="space-y-3 text-sm">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-200">Planned</h2>
+          <p>Research notes, screeners, watchlists, dashboards and accounts are planned and not yet available.</p>
+        </div>
 
       </div>
 

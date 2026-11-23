@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResearchClient, ResearchFailure } from "@/lib/research/client";
 import { fixtureCatalogue, fixtureDetail, stubClient } from "@/test-support/researchFixtures";
 
-const PROHIBITED = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fixtures?|fake|placeholder|coming soon|soon)\b/i;
+const PROHIBITED = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fixtures?|fake|placeholder|coming soon)\b/i;
 const STUB_RECORD_NAME = /Fixture [A-Z][a-z]+ Test Ltd/g;
 
 let client: ResearchClient & { requests: unknown[] };
@@ -75,11 +75,13 @@ describe("user-facing copy has no demo/prototype wording", () => {
 
   it("home page and market snapshot, with data and in every failure state", async () => {
     // The landing page's synchronous sections, then its async snapshot.
-    expectClean(copyOf(render(<><Hero /><ValueStrip /><FeatureGrid /></>).container));
+    expectClean(copyOf(render(<><ValueStrip /><FeatureGrid /></>).container));
+    expectClean(copyOf(render(await Hero()).container));
     expectClean(copyOf(render(await MarketSnapshot()).container));
     for (const failure of FAILURES) {
       client = stubClient({ catalogue: failure });
       expectClean(copyOf(render(await MarketSnapshot()).container));
+      expectClean(copyOf(render(await Hero()).container));
     }
   });
 

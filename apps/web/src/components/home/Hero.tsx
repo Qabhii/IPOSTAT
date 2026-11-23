@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { ArchitecturalIllustration } from "./ArchitecturalIllustration";
-import { ArrowRightIcon } from "./icons";
-import { DataSourcesPanel } from "./DataSourcesPanel";
+import { ArrowRightIcon, NoteIcon } from "./icons";
+import { researchClient } from "@/lib/research/client";
+import { loadPreview } from "@/lib/research/preview";
+import { ResearchPreview } from "./ResearchPreview";
 
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300";
 
-export function Hero() {
+export async function Hero() {
+  const preview = await loadPreview(researchClient());
   return (
     <section aria-labelledby="hero-heading" className="relative isolate overflow-hidden bg-ink-950 text-paper-50">
       <ArchitecturalIllustration className="pointer-events-none absolute bottom-0 left-0 -z-10 h-[92%] w-auto max-w-none opacity-70 lg:opacity-100" />
@@ -42,10 +45,19 @@ export function Hero() {
               Explore IPOs
               <ArrowRightIcon className="h-5 w-5" />
             </Link>
+            {preview.kind === "ok" ? (
+              <Link
+                href={`/ipos/${preview.detail.data.id}`}
+                className={`inline-flex min-h-12 items-center gap-2 rounded-md border border-paper-50/70 px-6 text-base font-semibold text-paper-50 transition-colors hover:bg-ink-800 ${focusRing}`}
+              >
+                <NoteIcon className="h-5 w-5" />
+                View IPO Research
+              </Link>
+            ) : null}
           </div>
         </div>
 
-        <DataSourcesPanel />
+        <ResearchPreview preview={preview} />
       </div>
     </section>
   );

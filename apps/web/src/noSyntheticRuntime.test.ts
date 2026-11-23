@@ -44,7 +44,7 @@ describe("no synthetic data on runtime paths", () => {
   it("no runtime string or JSX text uses demo/prototype wording (comments excluded)", () => {
     // `placeholder` is allowed here only as the technical HTML attribute/prop
     // name; the rendered placeholder values are checked in userFacingCopy.test.
-    const wording = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fake|coming soon|soon)\b/i;
+    const wording = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fake|coming soon)\b/i;
     const offenders = FILES.flatMap((f) => {
       const code = readFileSync(f, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")

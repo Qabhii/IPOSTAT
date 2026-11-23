@@ -2,51 +2,42 @@ import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { describe, expect, it, vi } from "vitest";
 
-// MarketSnapshot is an async server component with its own tests; here it is
-// replaced so the synchronous landing sections can be rendered.
+// Hero and MarketSnapshot are async server components with their own tests;
+// stubbed here so the page's synchronous sections render.
+vi.mock("@/components/home/Hero", () => ({ Hero: () => <section aria-label="hero stub"><h1>Research IPOs with Clarity and Confidence in India</h1></section> }));
 vi.mock("@/components/home/MarketSnapshot", () => ({ MarketSnapshot: () => <section aria-label="snapshot stub" /> }));
 
 const { default: LandingPage } = await import("./page");
 
 describe("LandingPage", () => {
-  it("renders the approved headline", () => {
+  it("keeps the premium composition: hero, value strip, feature suite and snapshot", () => {
     render(<LandingPage />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Research IPOs with Clarity and Confidence in India",
-    );
+    expect(screen.getByRole("region", { name: "hero stub" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "About IPO STAT" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /focused IPO research suite/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "snapshot stub" })).toBeInTheDocument();
   });
 
-  it("links only to real routes, never to retired demo IPO pages", () => {
-    const { container } = render(<LandingPage />);
-    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
-    expect(hrefs.length).toBeGreaterThan(2);
-    for (const href of hrefs) {
-      expect(href === "/" || href === "/ipos" || href.startsWith("/ipos?"), href).toBe(true);
-      expect(href).not.toContain("demo");
+  it("shows all five features; planned ones are labelled 'Planned' and are not links", () => {
+    render(<LandingPage />);
+    const suite = screen.getByRole("heading", { name: /focused IPO research suite/ }).closest("section")!;
+    expect(within(suite).getAllByRole("listitem")).toHaveLength(5);
+    for (const title of ["Advanced Screeners", "Research Insights"]) {
+      const card = screen.getByRole("heading", { name: title }).closest("li")!;
+      expect(within(card).getByText("Planned")).toBeInTheDocument();
+      expect(within(card).queryByRole("link")).not.toBeInTheDocument();
+    }
+    for (const title of ["IPO Explorer", "GMP History", "Subscription Analysis"]) {
+      const card = screen.getByRole("heading", { name: title }).closest("li")!;
+      expect(within(card).getByRole("link")).toHaveAttribute("href", "/ipos");
     }
   });
 
-  it("contains no invented IPO names or market figures", () => {
+  it("contains no invented IPO names or market figures, and no demo wording", () => {
     const { container } = render(<LandingPage />);
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/₹\s?\d|\d+(\.\d+)?×/);
-    expect(text).not.toMatch(/Demo [A-Z]|\(synthetic\)/);
-    expect(text).not.toMatch(/synthetic demo data/i);
-  });
-
-  it("explains where data comes from, without figures", () => {
-    render(<LandingPage />);
-    const panel = screen.getByRole("region", { name: "What you see, and where it comes from" });
-    expect(within(panel).getByText(/never as zero or an estimate/)).toBeInTheDocument();
-  });
-
-  it("lists only features that exist, each linking to a real page", () => {
-    render(<LandingPage />);
-    const list = screen.getByRole("heading", { name: /focused IPO research suite/ }).closest("section")!;
-    const cards = within(list).getAllByRole("listitem");
-    expect(cards).toHaveLength(3);
-    for (const card of cards) expect(within(card).getByRole("link")).toHaveAttribute("href", "/ipos");
-    expect(list.textContent).not.toMatch(/soon/i);
+    expect(text).not.toMatch(/\b(demo|synthetic|prototype|coming soon)\b/i);
   });
 
   it("makes no recommendation, return, or user-statistic claims", () => {

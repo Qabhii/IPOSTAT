@@ -13,7 +13,7 @@ import {
   GMP_DISCLAIMER,
   GmpCell,
   MissingValue,
-  ResearchUnavailableNotice,
+  SHORT_STATE,
   SourceAttribution,
 } from "@/components/research/ResearchStates";
 import { researchClient } from "@/lib/research/client";
@@ -78,14 +78,16 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
               ) : null}
             </div>
 
-            {!result.ok ? (
-              <ResearchUnavailableNotice failure={result.failure === "not-found" ? "invalid-response" : result.failure} />
-            ) : (
+            {
               <>
                 <DataTable
                   caption="IPO list, filtered and sorted"
-                  emptyMessage="No IPOs match these filters."
-                  rows={result.value.data}
+                  emptyMessage={
+                    result.ok
+                      ? "No IPOs match these filters."
+                      : SHORT_STATE[result.failure === "not-found" ? "invalid-response" : result.failure]
+                  }
+                  rows={result.ok ? result.value.data : []}
                   rowKey={(ipo) => ipo.id}
                   columns={[
                     {
@@ -137,16 +139,20 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
                 />
 
                 <div className="mt-5 space-y-4 border-t border-paper-200 pt-5">
-                  <Pagination
-                    page={result.value.page.page}
-                    totalPages={result.value.page.totalPages}
-                    buildHref={(page) => buildExplorerHref(query, { page })}
-                  />
-                  <SourceAttribution source={result.value.source} />
+                  {result.ok ? (
+                    <>
+                      <Pagination
+                        page={result.value.page.page}
+                        totalPages={result.value.page.totalPages}
+                        buildHref={(page) => buildExplorerHref(query, { page })}
+                      />
+                      <SourceAttribution source={result.value.source} />
+                    </>
+                  ) : null}
                   <p className="text-xs leading-relaxed text-ink-600">{GMP_DISCLAIMER}</p>
                 </div>
               </>
-            )}
+            }
           </section>
 
           <section

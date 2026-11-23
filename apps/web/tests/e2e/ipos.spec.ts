@@ -75,7 +75,7 @@ test("a search with no matches shows the empty state, not a broken table", async
 
 test("the provider being down shows an honest state with no figures", async ({ page }) => {
   await page.goto("/ipos?search=upstream-down");
-  await expect(page.getByText("IPO data is temporarily unavailable")).toBeVisible();
+  await expect(page.getByText("Live IPO data is temporarily unavailable. Please try again shortly.")).toBeVisible();
   await expect(page.locator("table")).toHaveCount(0);
   await page.goto("/ipos/ipo_zzzzzzzzzzzzzzzzzzzz");
   await expect(page.getByText("IPO data is temporarily unavailable")).toBeVisible();
@@ -95,7 +95,8 @@ test("clicking an IPO opens its Research page with all sections and attribution"
   await page.getByRole("link", { name: "Fixture Alpha Test Ltd" }).click();
   await expect(page).toHaveURL(new RegExp(`/ipos/${ALPHA}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Fixture Alpha Test Ltd" })).toBeVisible();
-  for (const name of ["Issue details", "Timeline", "Subscription by category", "GMP history", "Latest GMP", "Listing", "Source"]) {
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+  for (const name of ["Subscription by category", "Important dates", "GMP history", "Issue details", "Source and methodology"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("img", { name: /GMP history for Fixture Alpha Test Ltd/ })).toBeVisible();

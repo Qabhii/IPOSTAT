@@ -2,9 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Website-wide content audit (owner instruction, 2026-11-23): no user-facing
- * page may show demo, synthetic, mock, prototype, sample, fixture, fake or
- * placeholder wording, advertise unbuilt features ("coming soon"), or render
- * IPO STAT figures in an unavailable state.
+ * page may show demo, synthetic, mock, prototype, sample, fixture, fake,
+ * placeholder or "coming soon" wording, or render IPO STAT figures in an
+ * unavailable state. Planned features stay discoverable as honest disabled
+ * items labelled "Planned" (owner feedback on 175c9e2); this guard checks
+ * wording only and must never require removing them.
  *
  * Scans what the browser actually renders: visible text, the document
  * title, meta/Open Graph tags, and accessibility-relevant attributes
@@ -14,7 +16,7 @@ import { expect, test, type Page } from "@playwright/test";
  * ("Fixture <Word> Test Ltd") are injected test data, not product copy, so
  * they are removed before scanning. Real deployments never contain them.
  */
-const PROHIBITED = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fixtures?|fake|placeholder|coming soon|soon)\b/i;
+const PROHIBITED = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fixtures?|fake|placeholder|coming soon)\b/i;
 const STUB_RECORD_NAME = /Fixture [A-Z][a-z]+ Test Ltd/g;
 
 async function renderedCopy(page: Page): Promise<string> {
@@ -70,5 +72,22 @@ test("the GMP disclosure and provider attribution remain on data pages", async (
     await page.goto(path);
     await expect(page.getByText(/GMP .*unofficial/i).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /IPO Guru/ }).first()).toBeVisible();
+  }
+});
+
+test("planned features stay discoverable as disabled, labelled items", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  if (isMobile) await nav.getByRole("button", { name: /More/ }).click();
+  for (const label of ["Research", "Screeners", "Watchlist", "Dashboard", "Sign in"]) {
+    const item = nav.getByText(label, { exact: true });
+    await expect(item).toBeVisible();
+    await expect(nav.getByRole("link", { name: label })).toHaveCount(0);
+  }
+  await expect(nav.getByText("Planned", { exact: true }).first()).toBeVisible();
+  for (const title of ["Advanced Screeners", "Research Insights"]) {
+    const card = page.getByRole("heading", { name: title }).locator("xpath=ancestor::li");
+    await expect(card.getByText("Planned", { exact: true })).toBeVisible();
+    await expect(card.getByRole("link")).toHaveCount(0);
   }
 });

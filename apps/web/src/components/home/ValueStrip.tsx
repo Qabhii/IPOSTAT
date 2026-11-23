@@ -20,8 +20,8 @@ export function ValueStrip() {
     },
     {
       Icon: FilterIcon,
-      title: "Honest gaps",
-      body: "Missing figures stay visibly missing; they are never shown as zero.",
+      title: "Efficient research",
+      body: "Filter, search, sort and page through IPOs in one place.",
     },
   ];
 

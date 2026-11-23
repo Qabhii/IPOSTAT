@@ -21,6 +21,14 @@ const MESSAGES: Record<Exclude<ResearchFailure, "not-found">, { title: string; b
   },
 };
 
+/** One-line states for use inside a component (table, card) that keeps its layout. */
+export const SHORT_STATE: Record<Exclude<ResearchFailure, "not-found">, string> = {
+  "not-connected": "Live IPO data is not connected yet. No figures are shown.",
+  "provider-not-configured": "Live IPO data is not connected yet. No figures are shown.",
+  unavailable: "Live IPO data is temporarily unavailable. Please try again shortly.",
+  "invalid-response": "IPO data could not be verified, so none is shown.",
+};
+
 /** Honest page-level state for a research request that did not return data. */
 export function ResearchUnavailableNotice({
   failure,
