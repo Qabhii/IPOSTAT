@@ -110,6 +110,23 @@ Follow-up (2026-11-23):
 - A07-03: the smallest O-3 approval wording is in `docs/stage-2/O3_OWNER_APPROVAL_REQUEST.md`; owner decision pending.
 - A07-02: provider letters and the IPO Guru API comparison are in `docs/providers/PROVIDER_PERMISSION_REQUESTS.md`; not sent.
 
+### Owner real-data directive (2026-11-23) — local only
+
+Each acceptance state is tracked separately. "Done" here means the code is done and tested; it does not mean real data is flowing.
+
+| State | Status | Evidence |
+| --- | --- | --- |
+| Synthetic data removed from runtime paths | DONE (`7670425`, plus the placeholder fix) | ESLint `no-restricted-imports` rule; `apps/web/src/noSyntheticRuntime.test.ts`; retired demo URLs return 404 |
+| IPO Guru v2 adapter: code complete | DONE (`0e82e5e`) | Contract tests on the provider's documented examples, plus client, service and route tests |
+| Research API (`/v1/research/ipos`, `/:id`) | DONE (cache-backed) | Tests for authentication, validation, 503, 404 and paging |
+| Frontend on the research API (home, Explorer, Detail, snapshot) | DONE | Component tests; 73 E2E tests against a test-only stub API |
+| Provider credentials configured | BLOCKED (owner: buy a plan, obtain a key) | `IPOGURU_ENABLED=false`; real API answers 503 `provider-not-configured` |
+| Provider connection successful | BLOCKED (depends on the row above) | No live IPO Guru API call has been made |
+| Records persisted in PostgreSQL | BLOCKED (O-3 roles, and written storage rights from IPO Guru) | No domain schema; data is held in an in-memory cache within the provider's 5–15 minute guidance |
+| Frontend rendering real records | BLOCKED (depends on credentials) | Real stack shows the honest `provider-not-configured` state |
+
+IPO Guru widget note: on 2026-11-23, after repeated automated E2E runs, the provider frame showed headless Chromium "Automated access to this site is not permitted". Live widget checks are now owner-approved and rare only.
+
 ### Stage 3 — regulated NBFC partner integration (proposed, gated)
 
 Scope unchanged from the existing P11/D11 gating: integration only after a new threat model, authorized-partner verification, and separate legal, security, privacy, and owner approval. Renumbering this as "Stage 3" does not move it earlier in practice and does not imply it follows automatically once Stage 2 completes — D11's approval chain is the actual entry condition, not the stage label.

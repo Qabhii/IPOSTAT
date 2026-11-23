@@ -6,6 +6,11 @@ import { expect, test } from "@playwright/test";
  * Default runs (gate off): no request may go to ipoguru.in.
  * Live runs (`IPOSTAT_E2E_LIVE_WIDGET=1 pnpm test:e2e`, local only): the
  * genuine provider frame must load and show the provider's own credit.
+ *
+ * DO NOT run the live check routinely. On 2026-11-23, after several
+ * automated runs, IPO Guru's frame answered headless Chromium with
+ * "Automated access to this site is not permitted". Run it only with owner
+ * approval, rarely, and stop if the provider refuses automated access.
  */
 const LIVE = process.env.IPOSTAT_E2E_LIVE_WIDGET === "1";
 

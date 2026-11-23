@@ -26,7 +26,7 @@ export function IpoSearchForm({ query }: { query: IpoExplorerQuery }) {
         name="search"
         label="Search by name"
         defaultValue={query.search}
-        placeholder="e.g. Demo Mainboard"
+        placeholder="Company name"
       />
       <Button type="submit" variant="secondary">
         Search

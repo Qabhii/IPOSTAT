@@ -25,7 +25,7 @@ const FORBIDDEN: Array<[string, RegExp]> = [
   ["test-support folder", /test-support/],
   ["fixtures module", /["'][^"']*fixtures["']/],
   ["retired demo IPO ids", /demo-(mb|sme)-\d+/],
-  ["demo IPO names", /\bDemo [A-Z][a-z]+ [A-Z]/],
+  ["demo IPO names or demo copy", /\bDemo [A-Z]/],
   ["snapshot fixture module", /snapshotData/],
 ];
 
