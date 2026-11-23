@@ -41,6 +41,7 @@ const IPOS = Array.from({ length: 12 }, (_, i) => {
     board,
     status,
     datesAnnounced: announced,
+    listingConfirmed: status === "listed",
     openDate: announced ? `2026-11-${day}` : null,
     closeDate: announced ? `2026-11-${String(8 + i).padStart(2, "0")}` : null,
     allotmentDate: null,
@@ -109,8 +110,17 @@ createServer((req, res) => {
     const sort = q.sort ?? "openDate";
     const sign = q.dir === "asc" ? 1 : -1;
     const rows = IPOS.filter(
-      (r) => (!q.board || r.board === q.board) && (!q.status || r.status === q.status) && r.name.toLowerCase().includes(needle),
+      (r) =>
+        (!q.board || r.board === q.board) &&
+        (!q.status || r.status === q.status) &&
+        r.name.toLowerCase().includes(needle) &&
+        (q.hasGmp !== "true" || r.gmp !== null),
     ).sort((a, b) => {
+      if (sort === "gmpPercent") {
+        const ap = a.gmp?.percentage == null ? -Infinity : Number(a.gmp.percentage);
+        const bp = b.gmp?.percentage == null ? -Infinity : Number(b.gmp.percentage);
+        return sign * (ap - bp);
+      }
       const av = a[sort], bv = b[sort];
       if (av === null) return 1;
       if (bv === null) return -1;
@@ -122,6 +132,18 @@ createServer((req, res) => {
     return send(res, 200, {
       data: rows.slice((page - 1) * pageSize, page * pageSize),
       page: { page, pageSize, totalItems: rows.length, totalPages },
+      source: SOURCE,
+    });
+  }
+  if (url.pathname === "/v1/research/summary") {
+    const byStatus = { upcoming: 0, open: 0, closed: 0, listed: 0 };
+    const byBoard = { mainboard: 0, sme: 0 };
+    for (const r of IPOS) {
+      byStatus[r.status] += 1;
+      byBoard[r.board] += 1;
+    }
+    return send(res, 200, {
+      data: { total: IPOS.length, byStatus, byBoard, withGmp: IPOS.filter((r) => r.gmp).length, coverage: "Test-only stub coverage window" },
       source: SOURCE,
     });
   }

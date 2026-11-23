@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 // stubbed here so the page's synchronous sections render.
 vi.mock("@/components/home/Hero", () => ({ Hero: () => <section aria-label="hero stub"><h1>Research IPOs with Clarity and Confidence in India</h1></section> }));
 vi.mock("@/components/home/MarketSnapshot", () => ({ MarketSnapshot: () => <section aria-label="snapshot stub" /> }));
+vi.mock("@/components/home/IpoActivity", () => ({ IpoActivity: () => <section aria-label="activity stub" /> }));
 
 const { default: LandingPage } = await import("./page");
 
@@ -15,6 +16,7 @@ describe("LandingPage", () => {
     expect(screen.getByRole("region", { name: "hero stub" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "About IPO STAT" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /focused IPO research suite/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "activity stub" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "snapshot stub" })).toBeInTheDocument();
   });
 

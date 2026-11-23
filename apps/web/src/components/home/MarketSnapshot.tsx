@@ -85,7 +85,8 @@ export function rankLatestGmp(rows: ResearchIpo[], limit: number): ResearchIpo[]
  */
 export async function MarketSnapshot() {
   const client = researchClient();
-  const [open, upcoming, closed] = await Promise.all([
+  const [summary, open, upcoming, closed] = await Promise.all([
+    client.summary(),
     client.catalogue({ status: "open", sort: "closeDate", dir: "asc", pageSize: 50 }),
     client.catalogue({ status: "upcoming", sort: "openDate", dir: "asc", pageSize: 50 }),
     client.catalogue({ status: "closed", sort: "closeDate", dir: "desc", pageSize: ROWS }),
@@ -111,6 +112,23 @@ export async function MarketSnapshot() {
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-ink-600">{GMP_DISCLAIMER}</p>
         </div>
+
+        {summary.ok ? (
+          <div>
+            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {(["upcoming", "open", "closed", "listed"] as const).map((status) => (
+                <div key={status} className="rounded-lg border border-paper-300 bg-white px-5 py-4 shadow-sm">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-ink-600">{STATUS_LABELS[status]}</dt>
+                  <dd className="mt-1 font-display text-3xl font-semibold text-ink-950">{summary.value.data.byStatus[status]}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-2 text-xs text-ink-600">
+              Counts cover {summary.value.data.coverage.charAt(0).toLowerCase() + summary.value.data.coverage.slice(1)}; they are not
+              market-wide totals. Mainboard {summary.value.data.byBoard.mainboard} · SME {summary.value.data.byBoard.sme}.
+            </p>
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <SnapshotCard id="snapshot-gmp" title="Highest latest GMP" Icon={TrendIcon} viewAllHref="/ipos?status=open">

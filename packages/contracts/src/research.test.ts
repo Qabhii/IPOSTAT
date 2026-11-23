@@ -19,6 +19,7 @@ const ipo = {
   board: "mainboard",
   status: "open",
   datesAnnounced: true,
+  listingConfirmed: false,
   openDate: "2026-11-20",
   closeDate: "2026-11-24",
   allotmentDate: null,

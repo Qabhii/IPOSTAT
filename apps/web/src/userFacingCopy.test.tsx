@@ -34,6 +34,9 @@ const { default: NotFound } = await import("./app/not-found");
 const { default: IposError } = await import("./app/ipos/error");
 const { metadata: rootMeta } = await import("./app/layout");
 const { NavBar } = await import("./components/NavBar");
+const { IpoActivity } = await import("./components/home/IpoActivity");
+const { default: GmpPage } = await import("./app/ipos/gmp/page");
+const { default: ComparePage } = await import("./app/ipos/compare/page");
 const { SiteFooter } = await import("./components/SiteFooter");
 const { IPOGuruGMPWidget } = await import("./components/ipos/IPOGuruGMPWidget");
 
@@ -93,6 +96,19 @@ describe("user-facing copy has no demo/prototype wording", () => {
     for (const failure of FAILURES) {
       client = stubClient({ catalogue: failure });
       expectClean(copyOf(await explorer()));
+    }
+  });
+
+  it("IPO activity, GMP tab and Compare, with data and without", async () => {
+    const pages = async () => [
+      render(await IpoActivity()).container,
+      render(await GmpPage({ searchParams: Promise.resolve({}) })).container,
+      render(await ComparePage({ searchParams: Promise.resolve({ a: "ipo_aaaaaaaaaaaaaaaaaaaa", b: "ipo_bbbbbbbbbbbbbbbbbbbb" }) })).container,
+    ];
+    for (const c of await pages()) expectClean(copyOf(c));
+    for (const failure of FAILURES) {
+      client = stubClient({ catalogue: failure, detail: failure });
+      for (const c of await pages()) expectClean(copyOf(c));
     }
   });
 

@@ -36,7 +36,8 @@ describe("IpoDetailPage", () => {
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     }
     expect(screen.getByText("₹14,948")).toBeInTheDocument();
-    expect(screen.getByText("Not listed yet.")).toBeInTheDocument();
+    expect(screen.getByText("Listing not confirmed yet; expected 27 Nov 2026.")).toBeInTheDocument();
+    expect(screen.getByText("Listing (expected)")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Source page/ })).toHaveAttribute("href", "https://www.ipoguru.in/ipo/fixture-alpha-test-ipo");
     expect(screen.getByText(/Last updated 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
     expect(screen.getAllByText(/does not predict or guarantee listing price/).length).toBeGreaterThan(0);

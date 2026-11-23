@@ -32,7 +32,8 @@ describe("IpoExplorerPage without data", () => {
     client = stubClient({ catalogue: failure });
     const { container } = await renderExplorer();
     const results = screen.getByRole("heading", { name: "IPOs" }).closest("section")!;
-    expect(within(results).getByRole("status")).toHaveTextContent(message);
+    // Desktop table area and phone card list each carry the state (CSS shows one).
+    for (const status of within(results).getAllByRole("status")) expect(status).toHaveTextContent(message);
     expect(screen.getByLabelText("Search by name")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
@@ -107,7 +108,7 @@ describe("IpoExplorerPage with research data", () => {
   it("shows the empty state when nothing matches", async () => {
     client = stubClient({ catalogue: fixtureCatalogue([]) });
     await renderExplorer({ search: "nothing" });
-    expect(screen.getByText("No IPOs match these filters.")).toBeInTheDocument();
+    expect(screen.getAllByText("No IPOs match these filters.").length).toBeGreaterThan(0);
   });
 
   it("keeps the third-party widget section, gated off outside next dev", async () => {

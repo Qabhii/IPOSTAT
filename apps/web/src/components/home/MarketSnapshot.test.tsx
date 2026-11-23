@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResearchClient } from "@/lib/research/client";
-import { fixtureCatalogue, fixtureIpo, stubClient } from "@/test-support/researchFixtures";
+import { fixtureCatalogue, fixtureIpo, fixtureSummary, stubClient } from "@/test-support/researchFixtures";
 
 let client: ResearchClient & { requests: unknown[] };
 vi.mock("@/lib/research/client", () => ({ researchClient: () => client }));
@@ -41,6 +41,13 @@ describe("MarketSnapshot", () => {
     const subs = screen.getByRole("heading", { name: "Subscription snapshot" }).closest("section")!;
     expect(within(subs).getAllByText("1.5×").length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /IPO Guru/ }).length).toBeGreaterThan(0);
+  });
+
+  it("shows lifecycle counts with their coverage window, never as market-wide totals", async () => {
+    client = stubClient({ catalogue: fixtureCatalogue(), summary: fixtureSummary() });
+    render(await MarketSnapshot());
+    for (const label of ["Upcoming", "Open", "Closed", "Listed"]) expect(screen.getByText(label, { selector: "dt" })).toBeInTheDocument();
+    expect(screen.getByText(/they are not\s+market-wide totals/)).toBeInTheDocument();
   });
 
   it("ranks GMP only among records with a comparable percentage reading", () => {

@@ -46,7 +46,7 @@ export function IssueTimeline({ ipo }: { ipo: ResearchIpoDetail }) {
     ["Allotment", ipo.allotmentDate],
     ["Refunds", ipo.refundDate],
     ["Credit to demat", ipo.creditToDematDate],
-    ["Listing", ipo.listingDate],
+    [ipo.listingConfirmed ? "Listed on" : "Listing (expected)", ipo.listingDate],
   ];
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
@@ -58,8 +58,13 @@ export function IssueTimeline({ ipo }: { ipo: ResearchIpoDetail }) {
 }
 
 export function ListingResult({ ipo }: { ipo: ResearchIpoDetail }) {
-  if (!ipo.listing) {
-    return <p className="text-sm text-ink-600">{ipo.status === "listed" ? "Listing figures are not published by the provider." : "Not listed yet."}</p>;
+  if (!ipo.listing || !ipo.listingConfirmed) {
+    const expected = formatDate(ipo.listingDate);
+    return (
+      <p className="text-sm text-ink-600">
+        {expected ? `Listing not confirmed yet; expected ${expected}.` : "Not listed yet."}
+      </p>
+    );
   }
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4">

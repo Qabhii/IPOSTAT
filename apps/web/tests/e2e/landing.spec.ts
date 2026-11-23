@@ -91,7 +91,9 @@ test("homepage: premium composition renders with a research preview and snapshot
   for (const name of ["Highest latest GMP", "Upcoming IPOs", "Subscription snapshot"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
-  expect(await page.locator(".grid.grid-cols-1.gap-5 > section").count()).toBe(3);
+  for (const name of ["Open now", "Opening soon", "Recently closed", "Recently listed"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
   const html = await page.content();
   expect(html).not.toMatch(/demo-mb-|\(synthetic\)|synthetic demo data/i);
 });

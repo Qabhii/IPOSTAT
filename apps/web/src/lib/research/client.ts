@@ -12,6 +12,8 @@
 import {
   parseResearchCatalogue,
   parseResearchDetail,
+  parseResearchSummary,
+  type ResearchSummary,
   RESEARCH_IPO_ID,
   type ResearchCatalogue,
   type ResearchDetail,
@@ -35,7 +37,8 @@ export interface CatalogueRequest {
   board?: "mainboard" | "sme" | undefined;
   status?: ResearchStatus | undefined;
   search?: string | undefined;
-  sort?: "openDate" | "closeDate" | "name";
+  hasGmp?: boolean;
+  sort?: "openDate" | "closeDate" | "name" | "gmpPercent";
   dir?: "asc" | "desc";
   page?: number;
   pageSize?: number;
@@ -44,6 +47,7 @@ export interface CatalogueRequest {
 export interface ResearchClient {
   catalogue(request: CatalogueRequest): Promise<ResearchResult<ResearchCatalogue>>;
   detail(id: string): Promise<ResearchResult<ResearchDetail>>;
+  summary(): Promise<ResearchResult<ResearchSummary>>;
 }
 
 interface ClientConfig {
@@ -120,12 +124,16 @@ export function createResearchClient(
       if (request.board) params.set("board", request.board);
       if (request.status) params.set("status", request.status);
       if (request.search) params.set("search", request.search.slice(0, 100));
+      if (request.hasGmp) params.set("hasGmp", "true");
       if (request.sort) params.set("sort", request.sort);
       if (request.dir) params.set("dir", request.dir);
       if (request.page) params.set("page", String(request.page));
       if (request.pageSize) params.set("pageSize", String(request.pageSize));
       const qs = params.toString();
       return get(`/v1/research/ipos${qs ? `?${qs}` : ""}`, parseResearchCatalogue);
+    },
+    summary() {
+      return get("/v1/research/summary", parseResearchSummary);
     },
     async detail(id) {
       // Unknown shapes (including old demo ids) can never exist: not found.

@@ -3,7 +3,7 @@
  * artificial ("Fixture ... Test Ltd") and every value is invented. Runtime
  * code cannot import this folder (ESLint no-restricted-imports).
  */
-import type { ResearchCatalogue, ResearchDetail, ResearchIpo, ResearchSource } from "@ipo-stat/contracts";
+import type { ResearchCatalogue, ResearchDetail, ResearchIpo, ResearchSource, ResearchSummary } from "@ipo-stat/contracts";
 import type { ResearchClient, ResearchFailure, ResearchResult } from "@/lib/research/client";
 
 export const FIXTURE_SOURCE: ResearchSource = {
@@ -23,6 +23,7 @@ export function fixtureIpo(overrides: Partial<ResearchIpo> = {}): ResearchIpo {
     board: "mainboard",
     status: "open",
     datesAnnounced: true,
+    listingConfirmed: false,
     openDate: "2026-11-20",
     closeDate: "2026-11-24",
     allotmentDate: "2026-11-25",
@@ -89,6 +90,7 @@ export function fixtureDetail(overrides: Partial<ResearchDetail["data"]> = {}): 
 export function stubClient(options: {
   catalogue?: ResearchCatalogue | ResearchFailure;
   detail?: ResearchDetail | ResearchFailure;
+  summary?: ResearchSummary | ResearchFailure;
 }): ResearchClient & { requests: unknown[] } {
   const requests: unknown[] = [];
   function wrap<T extends object>(v: T | ResearchFailure | undefined): ResearchResult<T> {
@@ -106,5 +108,22 @@ export function stubClient(options: {
       requests.push(id);
       return wrap(options.detail);
     },
+    async summary() {
+      requests.push("summary");
+      return wrap(options.summary);
+    },
+  };
+}
+
+export function fixtureSummary(): ResearchSummary {
+  return {
+    data: {
+      total: 12,
+      byStatus: { upcoming: 3, open: 3, closed: 3, listed: 3 },
+      byBoard: { mainboard: 8, sme: 4 },
+      withGmp: 9,
+      coverage: "IPOs that opened in the last 6 months, plus announced upcoming issues, as covered by IPO Guru",
+    },
+    source: FIXTURE_SOURCE,
   };
 }

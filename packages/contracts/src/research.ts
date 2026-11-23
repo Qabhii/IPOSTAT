@@ -28,6 +28,8 @@ export interface ResearchIpo {
   board: ResearchBoard;
   status: ResearchStatus;
   datesAnnounced: boolean;
+  /** True only when a listing result is published; otherwise listingDate is expected, not confirmed. */
+  listingConfirmed: boolean;
   openDate: string | null;
   closeDate: string | null;
   allotmentDate: string | null;
@@ -84,6 +86,17 @@ export interface ResearchSource {
 export interface ResearchCatalogue {
   data: ResearchIpo[];
   page: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  source: ResearchSource;
+}
+
+export interface ResearchSummary {
+  data: {
+    total: number;
+    byStatus: Record<ResearchStatus, number>;
+    byBoard: Record<ResearchBoard, number>;
+    withGmp: number;
+    coverage: string;
+  };
   source: ResearchSource;
 }
 
@@ -178,6 +191,7 @@ function ipo(v: unknown, path: string): ResearchIpo {
     board: oneOf(o.board, `${path}.board`, ["mainboard", "sme"] as const),
     status: oneOf(o.status, `${path}.status`, ["upcoming", "open", "closed", "listed"] as const),
     datesAnnounced: bool(o.datesAnnounced, `${path}.datesAnnounced`),
+    listingConfirmed: bool(o.listingConfirmed, `${path}.listingConfirmed`),
     openDate: npattern(o.openDate, `${path}.openDate`, DATE),
     closeDate: npattern(o.closeDate, `${path}.closeDate`, DATE),
     allotmentDate: npattern(o.allotmentDate, `${path}.allotmentDate`, DATE),
@@ -277,6 +291,28 @@ export function parseResearchDetail(body: unknown): ResearchDetail {
           };
         }),
       ),
+    },
+    source: source(o.source, "$.source"),
+  };
+}
+
+export function parseResearchSummary(body: unknown): ResearchSummary {
+  const o = obj(body, "$");
+  const d = obj(o.data, "$.data");
+  const st = obj(d.byStatus, "$.data.byStatus");
+  const bd = obj(d.byBoard, "$.data.byBoard");
+  return {
+    data: {
+      total: int(d.total, "$.data.total", 0),
+      byStatus: {
+        upcoming: int(st.upcoming, "$.data.byStatus.upcoming", 0),
+        open: int(st.open, "$.data.byStatus.open", 0),
+        closed: int(st.closed, "$.data.byStatus.closed", 0),
+        listed: int(st.listed, "$.data.byStatus.listed", 0),
+      },
+      byBoard: { mainboard: int(bd.mainboard, "$.data.byBoard.mainboard", 0), sme: int(bd.sme, "$.data.byBoard.sme", 0) },
+      withGmp: int(d.withGmp, "$.data.withGmp", 0),
+      coverage: str(d.coverage, "$.data.coverage", 300),
     },
     source: source(o.source, "$.source"),
   };
