@@ -17,7 +17,7 @@ import { z } from "zod";
 import { HttpProblem } from "../../http/problem.ts";
 import { noQuery, parseQuery } from "../../http/query.ts";
 import { INTERNAL_IPO_ID } from "../providers/ipoguru/normalize.ts";
-import type { IpoDetailRecord, IpoRecord, SourceMeta } from "./domain.ts";
+import type { CatalogueSummary, IpoDetailRecord, IpoRecord, SourceMeta } from "./domain.ts";
 import { ResearchNotFound, ResearchUnavailable, type ResearchService } from "./service.ts";
 
 export const MAX_PAGE_SIZE = 50;
@@ -40,7 +40,8 @@ const catalogueQuery = z
       .max(MAX_SEARCH_LENGTH)
       .optional()
       .transform((v) => (v === undefined ? undefined : v.trim().replace(/\s+/g, " "))),
-    sort: z.enum(["openDate", "closeDate", "name"]).default("openDate"),
+    hasGmp: z.enum(["true"]).optional(),
+    sort: z.enum(["openDate", "closeDate", "name", "gmpPercent"]).default("openDate"),
     dir: z.enum(["asc", "desc"]).default("desc"),
     page: intParam(1, 100_000, 1),
     pageSize: intParam(1, MAX_PAGE_SIZE, 10),
@@ -52,6 +53,11 @@ const idParams = z.object({ id: z.string().regex(INTERNAL_IPO_ID) }).strict();
 export interface CatalogueResponse {
   data: IpoRecord[];
   page: { page: number; pageSize: number; totalItems: number; totalPages: number };
+  source: SourceMeta;
+}
+
+export interface SummaryResponse {
+  data: CatalogueSummary;
   source: SourceMeta;
 }
 
@@ -77,6 +83,7 @@ export function registerResearchRoutes(app: FastifyInstance, deps: { research: R
         board: q.board,
         status: q.status,
         search: q.search,
+        hasGmp: q.hasGmp === "true" ? true : undefined,
         sort: q.sort,
         dir: q.dir,
         page: q.page,
@@ -84,6 +91,16 @@ export function registerResearchRoutes(app: FastifyInstance, deps: { research: R
       });
       const { items, ...pageInfo } = page;
       return { data: items, page: pageInfo, source };
+    } catch (err) {
+      return toProblem(err);
+    }
+  });
+
+  app.get("/v1/research/summary", async (request): Promise<SummaryResponse> => {
+    parseQuery(noQuery, request.query);
+    try {
+      const { summary, source } = await deps.research.summary();
+      return { data: summary, source };
     } catch (err) {
       return toProblem(err);
     }

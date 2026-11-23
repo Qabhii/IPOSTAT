@@ -11,6 +11,7 @@ import { safeError } from "./logging/logger.ts";
 import { IpoGuruClient, ProviderError } from "./modules/providers/ipoguru/client.ts";
 import { createIpoGuruSource } from "./modules/providers/ipoguru/source.ts";
 import { ResearchService } from "./modules/research/service.ts";
+import { ResearchSync } from "./modules/research/sync.ts";
 
 async function main(): Promise<void> {
   let config;
@@ -94,7 +95,22 @@ async function main(): Promise<void> {
     void shutdown("uncaughtException", 1);
   });
 
+  // Lifecycle-driven refresh keeps the shared copy current so user visits
+  // do not each trigger provider calls. Starts only with a configured provider.
+  const sync = new ResearchSync(research, undefined, {
+    events: {
+      transition: (e) => handle.app.log.info({ provider: "ipoguru", ...e }, "IPO lifecycle transition"),
+      failure: (error, task) =>
+        handle.app.log.warn(
+          { provider: "ipoguru", task: task.split(":")[0], error: safeError(error), ...(error instanceof ProviderError ? { kind: error.kind } : {}) },
+          "sync task failed",
+        ),
+    },
+  });
+  process.once("beforeExit", () => sync.stop());
+
   await handle.app.listen({ host: config.API_HOST, port: config.API_PORT });
+  sync.start();
   handle.app.log.info({ host: config.API_HOST, port: config.API_PORT }, "listening");
 }
 

@@ -150,8 +150,15 @@ function board(type: string): Board {
   throw new FieldError("type:unknown_board");
 }
 
-function status(row: IpoRow): IpoStatus {
-  if (row.is_listed) return "listed";
+/**
+ * Lifecycle. IPO Guru's `is_listed` only means "the listing date has
+ * passed" (documented), so it is not proof of listing: an IPO is `listed`
+ * only when the provider also publishes a listing result (listing price).
+ * A passed listing date without a result stays `closed` with its listing
+ * date unconfirmed (owner rule: never infer listing from the date alone).
+ */
+function status(row: IpoRow, listingConfirmed: boolean): IpoStatus {
+  if (listingConfirmed) return "listed";
   const s = row.status.trim().toLowerCase();
   if (s === "upcoming" || s === "open" || s === "closed") return s;
   throw new FieldError("status:unknown_status");
@@ -181,11 +188,14 @@ function toRecord(row: IpoRow): IpoRecord {
   }
   const listingPricePaise = paise(row.listing_price, "listing_price");
   const listingGainPercent = decimal(row.listing_gain_percent, "listing_gain_percent");
+  if (listingPricePaise !== null && listingPricePaise <= 0) throw new FieldError("listing_price:non_positive");
+  const listingConfirmed = row.is_listed && listingPricePaise !== null;
   return {
     id: internalIpoId(row.slug),
     name: (row.display_name ?? "").trim() || row.name,
     board: board(row.type),
-    status: status(row),
+    status: status(row, listingConfirmed),
+    listingConfirmed,
     datesAnnounced: row.dates_tba !== true && row.open_date !== null,
     openDate: row.open_date,
     closeDate: row.close_date,

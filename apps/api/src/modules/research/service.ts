@@ -20,6 +20,8 @@
 import { ProviderError } from "../providers/ipoguru/client.ts";
 import type {
   Board,
+  CatalogueSummary,
+  ProviderCapabilities,
   GmpHistoryPoint,
   IpoDetailRecord,
   IpoRecord,
@@ -45,6 +47,11 @@ export interface ResearchSource {
   readonly provider: "ipoguru";
   readonly providerName: string;
   readonly attributionUrl: string;
+  readonly capabilities: ProviderCapabilities;
+  /** Human-readable window the catalogue covers (e.g. "issues opened in the last 6 months"). */
+  readonly coverage: string;
+  /** Requests left today as last reported by the provider, if known. */
+  remainingToday?(): number | null;
   catalogue(): Promise<CatalogueResult>;
   detail(providerRef: string): Promise<DetailResult>;
   gmpHistory(providerRef: string): Promise<GmpHistoryPoint[]>;
@@ -69,12 +76,14 @@ export class ResearchNotFound extends Error {
   }
 }
 
-export type SortField = "openDate" | "closeDate" | "name";
+export type SortField = "openDate" | "closeDate" | "name" | "gmpPercent";
 
 export interface CatalogueQuery {
   board?: Board | undefined;
   status?: IpoStatus | undefined;
   search?: string | undefined;
+  /** Only records with a current GMP reading. */
+  hasGmp?: boolean | undefined;
   sort: SortField;
   dir: "asc" | "desc";
   page: number;
@@ -143,10 +152,73 @@ export class ResearchService {
       (r) =>
         (query.board === undefined || r.board === query.board) &&
         (query.status === undefined || r.status === query.status) &&
-        (needle === undefined || needle === "" || r.name.toLowerCase().includes(needle)),
+        (needle === undefined || needle === "" || r.name.toLowerCase().includes(needle)) &&
+        (query.hasGmp !== true || r.gmp !== null),
     );
     const sorted = filtered.sort((a, b) => compareRecords(a, b, query.sort, query.dir));
     return { page: paginate(sorted, query.page, query.pageSize), source: this.#meta(catalogue) };
+  }
+
+  /** Counts per lifecycle and board over the provider's coverage window. */
+  async summary(): Promise<{ summary: CatalogueSummary; source: SourceMeta }> {
+    const source = this.#require();
+    const catalogue = await this.#catalogue();
+    const records = catalogue.value.records;
+    const byStatus: Record<IpoStatus, number> = { upcoming: 0, open: 0, closed: 0, listed: 0 };
+    const byBoard: Record<Board, number> = { mainboard: 0, sme: 0 };
+    for (const r of records) {
+      byStatus[r.status] += 1;
+      byBoard[r.board] += 1;
+    }
+    return {
+      summary: { total: records.length, byStatus, byBoard, withGmp: records.filter((r) => r.gmp !== null).length, coverage: source.coverage },
+      source: this.#meta(catalogue),
+    };
+  }
+
+  /** The configured provider's declared capabilities, or null when none is configured. */
+  get capabilities(): ProviderCapabilities | null {
+    return this.#source?.capabilities ?? null;
+  }
+
+  /** Requests left today as last reported by the provider. */
+  remainingToday(): number | null {
+    return this.#source?.remainingToday?.() ?? null;
+  }
+
+  /** Current cached catalogue records (no provider call), for the sync scheduler. */
+  cachedRecords(): IpoRecord[] | null {
+    const entry = this.#entries.get("catalogue") as Entry<CatalogueResult> | undefined;
+    return entry ? entry.value.records : null;
+  }
+
+  /** Scheduler refresh: reloads now (single-flight), bypassing freshness. Throws on failure. */
+  async refreshCatalogue(): Promise<void> {
+    const source = this.#require();
+    await this.#refresh("catalogue", async () => {
+      const result = await source.catalogue();
+      if (result.quarantined > 0) this.#onQuarantine(result.quarantined);
+      return result;
+    });
+  }
+
+  /** Scheduler refresh of one IPO's detail sections. Plan-gated sections are skipped silently. */
+  async refreshIpo(providerRef: string, sections: ReadonlyArray<"detail" | "subscription" | "gmp-history">): Promise<void> {
+    const source = this.#require();
+    for (const section of sections) {
+      const load =
+        section === "detail"
+          ? () => source.detail(providerRef)
+          : section === "subscription"
+            ? () => source.subscription(providerRef)
+            : () => source.gmpHistory(providerRef);
+      try {
+        await this.#refresh(`${section}:${providerRef}`, load as () => Promise<unknown>);
+      } catch (err) {
+        if (err instanceof ProviderError && err.kind === "plan") continue;
+        throw err;
+      }
+    }
   }
 
   async getIpo(id: string): Promise<{ record: IpoDetailRecord; source: SourceMeta }> {
@@ -262,6 +334,15 @@ export class ResearchService {
 
 function compareRecords(a: IpoRecord, b: IpoRecord, sort: SortField, dir: "asc" | "desc"): number {
   const sign = dir === "asc" ? 1 : -1;
+  if (sort === "gmpPercent") {
+    // Highest comparable (percentage) reading first; records without one last.
+    const ap = a.gmp?.percentage == null ? null : Number(a.gmp.percentage);
+    const bp = b.gmp?.percentage == null ? null : Number(b.gmp.percentage);
+    if (ap === null && bp === null) return a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id);
+    if (ap === null) return 1;
+    if (bp === null) return -1;
+    return sign * (ap - bp) || a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id);
+  }
   if (sort === "name") {
     return sign * a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
   }

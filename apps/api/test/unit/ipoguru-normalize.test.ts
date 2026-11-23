@@ -130,6 +130,15 @@ describe("GET /ipos (catalogue)", () => {
     expect(bySlug["t-ipo"]).toMatchObject({ status: "upcoming", datesAnnounced: false, priceBand: null, lotSize: null });
   });
 
+  it("never marks an IPO listed from the date alone: is_listed without a listing result stays closed", () => {
+    const pending = { ...baseRow(), slug: "pending-ipo", status: "Closed", is_listed: true, listing_price: null, listing_gain_percent: null };
+    const confirmed = { ...baseRow(), slug: "confirmed-ipo", status: "Closed", is_listed: true, listing_price: "124", listing_gain_percent: -10.14 };
+    const { records } = parseCatalogue(catalogueWith([pending, confirmed]));
+    const bySlug = Object.fromEntries(records.map((r) => [r.provenance.providerRef, r]));
+    expect(bySlug["pending-ipo"]).toMatchObject({ status: "closed", listingConfirmed: false, listingDate: "2026-09-29" });
+    expect(bySlug["confirmed-ipo"]).toMatchObject({ status: "listed", listingConfirmed: true });
+  });
+
   it("quarantines malformed and contradictory rows without failing the catalogue", () => {
     const good = baseRow();
     const rows = [

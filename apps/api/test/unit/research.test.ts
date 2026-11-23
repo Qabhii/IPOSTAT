@@ -16,6 +16,7 @@ import {
   parseSubscription,
 } from "../../src/modules/providers/ipoguru/normalize.ts";
 import { ResearchService, ResearchUnavailable, type ResearchSource } from "../../src/modules/research/service.ts";
+import { IPOGURU_CAPABILITIES } from "../../src/modules/providers/ipoguru/capabilities.ts";
 import { bearer, createTestApp, type TestApp } from "../support/app.ts";
 
 function fixture(name: string): Record<string, unknown> {
@@ -45,6 +46,8 @@ function catalogueBody() {
     lot_size: issue.lot_size,
     min_investment: issue.min_investment,
     gmp: null,
+    listing_price: "124",
+    listing_gain_percent: -10.14,
     web_url: detail.web_url,
   };
   const sme = { ...base, slug: "sme-example-ipo", name: "Sme Example", display_name: null, type: "SME", status: "Upcoming", open_date: "2026-10-01", close_date: "2026-10-03" };
@@ -52,6 +55,7 @@ function catalogueBody() {
 }
 
 interface FakeOptions {
+  remainingToday?: number;
   failCatalogue?: boolean;
   historyError?: ProviderError;
   subscriptionError?: ProviderError;
@@ -63,6 +67,9 @@ function fakeSource(options: FakeOptions = {}) {
     provider: "ipoguru",
     providerName: "IPO Guru",
     attributionUrl: "https://www.ipoguru.in",
+    capabilities: IPOGURU_CAPABILITIES,
+    coverage: "test coverage window",
+    remainingToday: () => options.remainingToday ?? null,
     async catalogue() {
       calls.push("catalogue");
       if (options.failCatalogue) throw new ProviderError("upstream", 503);
@@ -252,6 +259,31 @@ describe("research routes", () => {
       quarantined: 0,
     });
     expect(typeof body.source.fetchedAt).toBe("string");
+  });
+
+  it("serve lifecycle and board counts with their coverage window", async () => {
+    const t = appWith(fakeSource().source);
+    const res = await t.app.inject({ method: "GET", url: "/v1/research/summary", headers: bearer(t.token) });
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as { data: Record<string, unknown> };
+    expect(body.data).toEqual({
+      total: 3,
+      byStatus: { upcoming: 1, open: 1, closed: 0, listed: 1 },
+      byBoard: { mainboard: 2, sme: 1 },
+      withGmp: 2,
+      coverage: "test coverage window",
+    });
+  });
+
+  it("filter to records with GMP and sort by GMP percentage, highest first", async () => {
+    const t = appWith(fakeSource().source);
+    const res = await t.app.inject({ method: "GET", url: "/v1/research/ipos?hasGmp=true&sort=gmpPercent", headers: bearer(t.token) });
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as { data: Array<{ gmp: unknown }> };
+    expect(body.data).toHaveLength(2);
+    expect(body.data.every((r) => r.gmp !== null)).toBe(true);
+    const bad = await t.app.inject({ method: "GET", url: "/v1/research/ipos?hasGmp=yes", headers: bearer(t.token) });
+    expect(bad.statusCode).toBe(400);
   });
 
   it("return one IPO by internal id, and 404 for unknown or malformed ids", async () => {

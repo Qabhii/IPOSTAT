@@ -95,6 +95,7 @@ export class IpoGuruClient {
   #planLimit = PLAN_PER_MINUTE.free!;
   #sent: number[] = [];
   #blockedUntil = 0;
+  #remainingToday: number | null = null;
   #queue: Promise<void> = Promise.resolve();
 
   constructor(options: IpoGuruClientOptions) {
@@ -106,6 +107,11 @@ export class IpoGuruClient {
     this.#fetch = options.fetch ?? fetch;
     this.#now = options.now ?? Date.now;
     this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /** Requests left today as last reported by X-RateLimit-Remaining, if any. */
+  get remainingToday(): number | null {
+    return this.#remainingToday;
   }
 
   /** The per-minute limit currently enforced. */
@@ -190,6 +196,7 @@ export class IpoGuruClient {
     if (plan && PLAN_PER_MINUTE[plan] !== undefined) this.#planLimit = PLAN_PER_MINUTE[plan]!;
     const remainingRaw = response.headers.get("x-ratelimit-remaining");
     const remainingToday = remainingRaw !== null && /^\d{1,9}$/.test(remainingRaw) ? Number(remainingRaw) : null;
+    if (remainingToday !== null) this.#remainingToday = remainingToday;
     if (remainingToday === 0) this.#blockedUntil = nextIstMidnight(this.#now());
 
     const body = await this.#readJson(response);

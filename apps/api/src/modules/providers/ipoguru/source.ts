@@ -15,6 +15,7 @@ import {
   parseSubscription,
   type QuarantinedRow,
 } from "./normalize.ts";
+import { IPOGURU_CAPABILITIES } from "./capabilities.ts";
 
 export interface IpoGuruSourceOptions {
   client: IpoGuruClient;
@@ -37,6 +38,9 @@ export function createIpoGuruSource(options: IpoGuruSourceOptions): ResearchSour
     provider: "ipoguru",
     providerName: "IPO Guru",
     attributionUrl: IPOGURU_HOME,
+    capabilities: IPOGURU_CAPABILITIES,
+    coverage: `IPOs that opened in the last ${options.catalogueMonths} months, plus announced upcoming issues, as covered by IPO Guru`,
+    remainingToday: () => client.remainingToday,
     async catalogue() {
       const response = await client.catalogue(options.catalogueMonths);
       const parsed = validated(() => parseCatalogue(response.body));

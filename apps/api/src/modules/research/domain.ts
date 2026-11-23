@@ -48,6 +48,11 @@ export interface IpoRecord {
   board: Board;
   status: IpoStatus;
   datesAnnounced: boolean;
+  /**
+   * True only when the provider published a listing result. Until then
+   * `listingDate` is the expected (scheduled) date, not a confirmed event.
+   */
+  listingConfirmed: boolean;
   openDate: string | null;
   closeDate: string | null;
   allotmentDate: string | null;
@@ -120,4 +125,31 @@ export interface SourceMeta {
   plan: string | null;
   /** Provider rows rejected by validation in this snapshot (never shown, never guessed). */
   quarantined: number;
+}
+
+/** What a provider adapter supplies and under which published terms (directive §6.3). */
+export interface ProviderCapabilities {
+  provider: "ipoguru";
+  providerName: string;
+  homepage: string;
+  authentication: string;
+  fields: string[];
+  coverage: string;
+  rateLimits: string;
+  licence: string;
+  /** Longest the provider's published guidance lets us cache a response. */
+  cacheMaxSeconds: number;
+  /** Long-term storage of the provider's data in IPO STAT's database. */
+  historicalStorage: "granted" | "not-granted";
+  updateSemantics: string;
+  errorBehaviour: string;
+}
+
+export interface CatalogueSummary {
+  total: number;
+  byStatus: Record<IpoStatus, number>;
+  byBoard: Record<Board, number>;
+  withGmp: number;
+  /** The provider window the counts cover; never presented as market-wide totals. */
+  coverage: string;
 }
