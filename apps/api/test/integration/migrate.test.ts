@@ -14,13 +14,12 @@ import {
   MigrationError,
   applyMigrationFiles,
   checksumOf,
-  defaultMigrationsDirectory,
   loadMigrations,
   migrate,
   type MigrateOptions,
   type MigrationFile,
 } from "../../src/db/migrate.ts";
-import { copyOfMigrations, createTempDatabase, onDatabase, type TempDatabase } from "./support.ts";
+import { baselineMigrationsDirectory as defaultMigrationsDirectory, copyOfMigrations, createTempDatabase, onDatabase, type TempDatabase } from "./support.ts";
 
 let db: TempDatabase;
 let dirs: string[] = [];

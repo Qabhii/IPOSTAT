@@ -44,7 +44,7 @@ export interface DetailResult {
 
 /** What a provider adapter must supply to the research service. */
 export interface ResearchSource {
-  readonly provider: "ipoguru";
+  readonly provider: string;
   readonly providerName: string;
   readonly attributionUrl: string;
   readonly capabilities: ProviderCapabilities;
@@ -74,6 +74,13 @@ export class ResearchNotFound extends Error {
     super("IPO not found");
     this.name = "ResearchNotFound";
   }
+}
+
+/** What the research routes need; implemented by the in-memory provider cache and by the PostgreSQL reader. */
+export interface ResearchReader {
+  listIpos(query: CatalogueQuery): Promise<{ page: Paged<IpoRecord>; source: SourceMeta }>;
+  summary(): Promise<{ summary: CatalogueSummary; source: SourceMeta }>;
+  getIpo(id: string): Promise<{ record: IpoDetailRecord; source: SourceMeta }>;
 }
 
 export type SortField = "openDate" | "closeDate" | "name" | "gmpPercent";
@@ -120,7 +127,7 @@ interface Cached<T> {
 
 const DEFAULT_MAX_ENTRIES = 300;
 
-export class ResearchService {
+export class ResearchService implements ResearchReader {
   readonly #source: ResearchSource | null;
   readonly #freshMs: number;
   readonly #maxStaleMs: number;
@@ -332,7 +339,7 @@ export class ResearchService {
   }
 }
 
-function compareRecords(a: IpoRecord, b: IpoRecord, sort: SortField, dir: "asc" | "desc"): number {
+export function compareRecords(a: IpoRecord, b: IpoRecord, sort: SortField, dir: "asc" | "desc"): number {
   const sign = dir === "asc" ? 1 : -1;
   if (sort === "gmpPercent") {
     // Highest comparable (percentage) reading first; records without one last.
@@ -355,7 +362,7 @@ function compareRecords(a: IpoRecord, b: IpoRecord, sort: SortField, dir: "asc" 
   return sign * (av < bv ? -1 : av > bv ? 1 : 0) || a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id);
 }
 
-function paginate<T>(items: T[], page: number, pageSize: number): Paged<T> {
+export function paginate<T>(items: T[], page: number, pageSize: number): Paged<T> {
   const totalItems = items.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const current = Math.min(Math.max(1, page), totalPages);

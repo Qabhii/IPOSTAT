@@ -3,14 +3,15 @@
  * Local development only: binds to loopback, never to a public interface.
  */
 import { buildApp } from "./app.ts";
-import { ConfigError, parseApiConfig } from "./config/env.ts";
+import { ConfigError, parseApiConfig, parseApiDatabaseUrl } from "./config/env.ts";
 import { createPool } from "./db/pool.ts";
 import { ServiceAuthenticator } from "./http/service-auth.ts";
 import { createShutdown } from "./lifecycle.ts";
 import { safeError } from "./logging/logger.ts";
 import { IpoGuruClient, ProviderError } from "./modules/providers/ipoguru/client.ts";
 import { createIpoGuruSource } from "./modules/providers/ipoguru/source.ts";
-import { ResearchService } from "./modules/research/service.ts";
+import { PgResearchService } from "./modules/research/pg-service.ts";
+import { ResearchService, type ResearchReader } from "./modules/research/service.ts";
 import { ResearchSync } from "./modules/research/sync.ts";
 
 async function main(): Promise<void> {
@@ -29,12 +30,18 @@ async function main(): Promise<void> {
   const authenticator = new ServiceAuthenticator(config.SVC_WEB_TOKEN);
   // Placeholder logger until the app exists; replaced immediately below.
   let poolLogger: { warn(obj: object, msg: string): void } = { warn: () => undefined };
-  const pool = createPool(config, { warn: (obj, msg) => poolLogger.warn(obj, msg) });
+  const postgresStore = config.RESEARCH_STORE === "postgres";
+  // In postgres mode the whole process runs as the least-privilege reader
+  // identity (ipostat_api_rt): it can use the ipostat_read views and nothing else.
+  const pool = createPool(
+    postgresStore ? { ...config, database: parseApiDatabaseUrl(process.env) } : config,
+    { warn: (obj, msg) => poolLogger.warn(obj, msg) },
+  );
 
   // Late-bound so research logs go through the app logger created below.
   let researchLog: { warn(obj: object, msg: string): void } = { warn: () => undefined };
   const source =
-    config.IPOGURU_ENABLED && config.IPOGURU_API_KEY
+    !postgresStore && config.IPOGURU_ENABLED && config.IPOGURU_API_KEY
       ? createIpoGuruSource({
           client: new IpoGuruClient({
             apiKey: config.IPOGURU_API_KEY,
@@ -47,7 +54,7 @@ async function main(): Promise<void> {
             researchLog.warn({ provider: "ipoguru", quarantined: rows.slice(0, 20) }, "provider rows quarantined"),
         })
       : null;
-  const research = new ResearchService(source, {
+  const memoryResearch = new ResearchService(source, {
     freshSeconds: config.IPOGURU_CACHE_SECONDS,
     maxStaleSeconds: config.IPOGURU_MAX_STALE_SECONDS,
     onProviderError: (error, operation) =>
@@ -63,6 +70,10 @@ async function main(): Promise<void> {
       ),
   });
 
+  const research: ResearchReader = postgresStore
+    ? new PgResearchService(pool, { staleAfterHours: config.RESEARCH_STALE_HOURS })
+    : memoryResearch;
+
   const handle = buildApp({
     pool,
     authenticator,
@@ -73,8 +84,12 @@ async function main(): Promise<void> {
   poolLogger = handle.app.log;
   researchLog = handle.app.log;
   handle.app.log.info(
-    { provider: "ipoguru", configured: source !== null },
-    source ? "research provider configured" : "no research provider configured; research routes answer 503",
+    { store: config.RESEARCH_STORE, provider: "ipoguru", configured: source !== null },
+    postgresStore
+      ? "research data served from PostgreSQL; no provider is called on user requests"
+      : source
+        ? "research provider configured"
+        : "no research provider configured; research routes answer 503",
   );
 
   const shutdown = createShutdown({
@@ -97,7 +112,7 @@ async function main(): Promise<void> {
 
   // Lifecycle-driven refresh keeps the shared copy current so user visits
   // do not each trigger provider calls. Starts only with a configured provider.
-  const sync = new ResearchSync(research, undefined, {
+  const sync = new ResearchSync(memoryResearch, undefined, {
     events: {
       transition: (e) => handle.app.log.info({ provider: "ipoguru", ...e }, "IPO lifecycle transition"),
       failure: (error, task) =>
@@ -110,7 +125,7 @@ async function main(): Promise<void> {
   process.once("beforeExit", () => sync.stop());
 
   await handle.app.listen({ host: config.API_HOST, port: config.API_PORT });
-  sync.start();
+  if (!postgresStore) sync.start();
   handle.app.log.info({ host: config.API_HOST, port: config.API_PORT }, "listening");
 }
 

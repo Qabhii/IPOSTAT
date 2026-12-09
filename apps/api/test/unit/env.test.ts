@@ -174,3 +174,22 @@ describe("IPO Guru provider settings (A07/master directive)", () => {
     expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "yes" })))).toHaveLength(1);
   });
 });
+
+describe("ingestion worker configuration (A09)", () => {
+  const base = { LOADER_DATABASE_URL: "postgres://u:p@127.0.0.1:55432/ipostat" };
+  it("keeps live synchronization off and the Apify run cap at $0.125 by default", async () => {
+    const { parseIngestConfig } = await import("../../src/config/env.ts");
+    const c = parseIngestConfig(base);
+    expect(c).toMatchObject({ SYNC_ENABLED: false, SYNC_SOURCES: [], APIFY_MAX_CHARGE_USD: 0.125, PROVIDER_MONTHLY_BUDGET_USD: 0, SYNC_HOUR_IST: 7 });
+  });
+  it("rejects unknown sync sources and non-loopback databases without echoing values", async () => {
+    const { parseIngestConfig, ConfigError } = await import("../../src/config/env.ts");
+    expect(() => parseIngestConfig({ ...base, SYNC_SOURCES: "ipoguru,evil" })).toThrow(ConfigError);
+    expect(() => parseIngestConfig({ LOADER_DATABASE_URL: "postgres://u:secretpw@db.example.com:5432/x" })).toThrow(/LOADER_DATABASE_URL/);
+    try {
+      parseIngestConfig({ LOADER_DATABASE_URL: "postgres://u:secretpw@db.example.com:5432/x" });
+    } catch (e) {
+      expect(String((e as Error).message)).not.toContain("secretpw");
+    }
+  });
+});

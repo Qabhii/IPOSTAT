@@ -18,7 +18,7 @@ import { HttpProblem } from "../../http/problem.ts";
 import { noQuery, parseQuery } from "../../http/query.ts";
 import { INTERNAL_IPO_ID } from "../providers/ipoguru/normalize.ts";
 import type { CatalogueSummary, IpoDetailRecord, IpoRecord, SourceMeta } from "./domain.ts";
-import { ResearchNotFound, ResearchUnavailable, type ResearchService } from "./service.ts";
+import { ResearchNotFound, ResearchUnavailable, type ResearchReader } from "./service.ts";
 
 export const MAX_PAGE_SIZE = 50;
 export const MAX_SEARCH_LENGTH = 100;
@@ -75,7 +75,7 @@ function toProblem(err: unknown): never {
   throw err;
 }
 
-export function registerResearchRoutes(app: FastifyInstance, deps: { research: ResearchService }): void {
+export function registerResearchRoutes(app: FastifyInstance, deps: { research: ResearchReader }): void {
   app.get("/v1/research/ipos", async (request): Promise<CatalogueResponse> => {
     const q = parseQuery(catalogueQuery, request.query);
     try {

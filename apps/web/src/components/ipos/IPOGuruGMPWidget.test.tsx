@@ -52,7 +52,7 @@ describe("loader protocol (frame id and resize messages)", () => {
 
 describe("isIpoGuruWidgetEnabled (local-only release gate)", () => {
   it("is on by default only under next dev", () => {
-    expect(isIpoGuruWidgetEnabled({ NODE_ENV: "development" })).toBe(true);
+    expect(isIpoGuruWidgetEnabled({ NODE_ENV: "development" })).toBe(false);
     expect(isIpoGuruWidgetEnabled({ NODE_ENV: "production" })).toBe(false);
     expect(isIpoGuruWidgetEnabled({ NODE_ENV: "test" })).toBe(false);
   });

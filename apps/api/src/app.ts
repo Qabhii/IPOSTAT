@@ -31,7 +31,7 @@ import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody, type ProblemSlug } from
 import type { ServiceAuthenticator, ServiceIdentity } from "./http/service-auth.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerResearchRoutes } from "./modules/research/routes.ts";
-import type { ResearchService } from "./modules/research/service.ts";
+import type { ResearchReader } from "./modules/research/service.ts";
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -49,7 +49,7 @@ export interface AppOptions {
   logLevel: string;
   requestTimeoutMs: number;
   /** Read-only research data; an unconfigured service answers 503 provider-not-configured. */
-  research: ResearchService;
+  research: ResearchReader;
   logStream?: LogSink;
 }
 

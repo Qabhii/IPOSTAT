@@ -34,7 +34,7 @@ export interface ListingResult {
 
 /** Provider identity for one record; kept with every record we return. */
 export interface RecordProvenance {
-  provider: "ipoguru";
+  provider: string;
   /** The provider's own identifier (IPO Guru: slug). */
   providerRef: string;
   /** The provider's canonical page for this record, used for attribution. */
@@ -114,7 +114,7 @@ export interface IpoDetailRecord extends IpoRecord {
 
 /** Metadata about where and when a response's data came from. */
 export interface SourceMeta {
-  provider: "ipoguru";
+  provider: string;
   providerName: string;
   attributionUrl: string;
   /** When IPO STAT fetched the data from the provider (UTC). */
@@ -129,7 +129,7 @@ export interface SourceMeta {
 
 /** What a provider adapter supplies and under which published terms (directive §6.3). */
 export interface ProviderCapabilities {
-  provider: "ipoguru";
+  provider: string;
   providerName: string;
   homepage: string;
   authentication: string;

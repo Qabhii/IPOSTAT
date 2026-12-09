@@ -84,7 +84,7 @@ export function SourceAttribution({ source, sourceUrl }: { source: ResearchSourc
       </p>
       {source.stale ? (
         <p role="status" className="font-medium text-amber-800">
-          The provider is not responding; these figures are from the last successful update shown above and may be out of date.
+          These figures are from the last successful update shown above and may be out of date. They are collected on a schedule, not in real time.
         </p>
       ) : null}
     </div>

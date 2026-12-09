@@ -7,6 +7,7 @@
  * cannot be bound as query parameters.
  */
 import { randomBytes } from "node:crypto";
+import { copyFileSync, mkdtempSync } from "node:fs";
 import { cp, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -97,8 +98,25 @@ export async function createTempDatabase(): Promise<TempDatabase> {
 /** A private copy of the repository migrations that a test may modify. */
 export async function copyOfMigrations(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "ipostat-it-migr-"));
-  await cp(defaultMigrationsDirectory(), dir, { recursive: true });
+  await cp(baselineMigrationsDirectory(), dir, { recursive: true });
   return dir;
+}
+
+let baseline: string | undefined;
+
+/**
+ * A directory holding only migration 0001. The migration-runner tests exercise
+ * the runner (checksums, locks, rollback), which is independent of domain
+ * migrations; they build on this fixed baseline so adding a domain migration
+ * does not change what they assert. Domain migrations are tested in
+ * research-store.test.ts against the real repository directory.
+ */
+export function baselineMigrationsDirectory(): string {
+  if (baseline === undefined) {
+    baseline = mkdtempSync(path.join(tmpdir(), "ipostat-it-base-"));
+    copyFileSync(path.join(defaultMigrationsDirectory(), "0001_foundation.sql"), path.join(baseline, "0001_foundation.sql"));
+  }
+  return baseline;
 }
 
 /** Runs `fn` on a separate session against the temp database. */

@@ -111,10 +111,10 @@ describe("IpoExplorerPage with research data", () => {
     expect(screen.getAllByText("No IPOs match these filters.").length).toBeGreaterThan(0);
   });
 
-  it("keeps the third-party widget section, gated off outside next dev", async () => {
+  it("hides the optional third-party widget section by default", async () => {
     await renderExplorer();
-    expect(screen.getByRole("heading", { name: "Live grey market premium" })).toBeInTheDocument();
-    expect(screen.getByText(/not enabled on this site/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Live grey market premium" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/not enabled on this site/)).not.toBeInTheDocument();
   });
 
   it("has no detectable accessibility violations", async () => {

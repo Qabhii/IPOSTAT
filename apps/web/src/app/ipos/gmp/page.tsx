@@ -42,6 +42,7 @@ export default async function GmpPage({ searchParams }: { searchParams: Promise<
     page: query.page,
     pageSize: PAGE_SIZE,
   });
+  const sourceMeta = result.ok ? result.value.source : { providerName: "Source", attributionUrl: "https://ipostat.invalid" };
   const emptyMessage = result.ok
     ? "No IPO in the current window has a reported GMP."
     : SHORT_STATE[result.failure === "not-found" ? "invalid-response" : result.failure];
@@ -125,8 +126,9 @@ export default async function GmpPage({ searchParams }: { searchParams: Promise<
                   key: "source",
                   header: "Source",
                   render: (r) => (
-                    <a href={r.provenance.sourceUrl ?? "https://www.ipoguru.in"} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                      IPO Guru<span className="sr-only"> page for {r.name} (opens in a new tab)</span>
+                    <a href={r.provenance.sourceUrl ?? sourceMeta.attributionUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                      {sourceMeta.providerName}
+                      <span className="sr-only"> page for {r.name} (opens in a new tab)</span>
                     </a>
                   ),
                 },

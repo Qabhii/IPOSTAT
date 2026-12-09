@@ -73,7 +73,7 @@ export function ResearchPreview({ preview }: { preview: PreviewState }) {
   const history = ipo.gmpHistory.status === "available" ? ipo.gmpHistory.value : null;
   const updated = formatInstantIst(source.fetchedAt);
   return (
-    <Shell caption={`Live preview · Data by ${source.providerName}${updated ? ` · updated ${updated}` : ""} · GMP is unofficial`}>
+    <Shell caption={`Data by ${source.providerName}${updated ? ` · updated ${updated}` : ""} · GMP is unofficial`}>
       <p className="text-xs text-ink-300">
         IPO Explorer <span aria-hidden="true">›</span> {ipo.name}
       </p>

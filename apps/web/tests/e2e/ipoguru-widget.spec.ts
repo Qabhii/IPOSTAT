@@ -15,14 +15,14 @@ import { expect, test } from "@playwright/test";
 const LIVE = process.env.IPOSTAT_E2E_LIVE_WIDGET === "1";
 
 test.describe("IPO Guru GMP widget", () => {
-  test("gate off: shows the turned-off notice and contacts no third party", async ({ page }) => {
+  test("gate off: the optional widget is hidden and contacts no third party", async ({ page }) => {
     test.skip(LIVE, "default-gate check only");
     const thirdParty: string[] = [];
     page.on("request", (request) => {
       if (new URL(request.url()).hostname.endsWith("ipoguru.in")) thirdParty.push(request.url());
     });
     await page.goto("/ipos");
-    await expect(page.getByText(/not enabled on this site/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Live grey market premium" })).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCount(0);
     expect(thirdParty).toEqual([]);
   });

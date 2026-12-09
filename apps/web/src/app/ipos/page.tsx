@@ -178,6 +178,7 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
             }
           </section>
 
+          {isIpoGuruWidgetEnabled(process.env) ? (
           <section
             aria-labelledby="live-gmp-heading"
             className="rounded-lg border border-paper-300 bg-white p-5 shadow-sm sm:p-6"
@@ -202,6 +203,7 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
               </div>
             </div>
           </section>
+          ) : null}
         </div>
       </PageContainer>
     </>

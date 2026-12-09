@@ -102,15 +102,15 @@ export function readIpoGuruResize(data: unknown, frameId: string): number | null
 }
 
 /**
- * Release gate. A07 authorizes local development and testing only, so the
- * widget is ON by default only under `next dev`. Any other build (including
- * `next start`) shows a "turned off" notice unless the operator sets
- * `IPOSTAT_IPOGURU_WIDGET=enabled` for a local run. `disabled` always wins.
+ * Release gate. The widget is an optional feature and is OFF by default in
+ * every environment (A09): the native, database-backed GMP table is the
+ * primary display. Setting `IPOSTAT_IPOGURU_WIDGET=enabled` turns it on for a
+ * local run; `disabled` always wins.
  * Enabling it in a deployed environment still needs owner release approval.
  */
 export function isIpoGuruWidgetEnabled(env: Record<string, string | undefined>): boolean {
   const flag = env.IPOSTAT_IPOGURU_WIDGET;
   if (flag === "disabled") return false;
   if (flag === "enabled") return true;
-  return env.NODE_ENV === "development";
+  return false;
 }
