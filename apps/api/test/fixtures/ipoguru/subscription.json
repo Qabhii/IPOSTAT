@@ -1,0 +1,37 @@
+{
+  "success": true,
+  "plan": "standard",
+  "data": {
+    "slug": "fixture-sierra-ipo",
+    "name": "Fixture Sierra Test Ltd",
+    "type": "Mainboard",
+    "summary": {
+      "total": "71.25",
+      "qib": "139.69",
+      "nii": "87.24",
+      "retail": "25.4",
+      "employee": "0",
+      "shareholder": "0",
+      "anchor": null,
+      "applications": "3364884",
+      "updated_at": "2026-09-01T13:01:00.000000Z",
+      "updated_at_label": "01 Sep 2026, 06:31 PM IST"
+    },
+    "applications_source": "boa",
+    "demand_price": 138,
+    "categories": [
+      {
+        "key": "QIB",
+        "label": "Qualified Institutional Buyers (QIB)",
+        "times": "139.69",
+        "times_value": 139.69,
+        "shares_offered": "8432000",
+        "shares_applied": "1177854000",
+        "applications": "114",
+        "amount": null,
+        "demand_crore": 16254.39,
+        "sub_categories": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "@ipo-stat/web",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:e2e": "NEXT_DIST_DIR=.next-e2e next build",
+    "start:e2e": "NEXT_DIST_DIR=.next-e2e next start -p 3200",
+    "test:e2e": "pnpm build:e2e && playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/source-serif-4": "5.3.1",
+    "@ipo-stat/contracts": "workspace:*",
+    "@ipo-stat/ui": "workspace:*",
+    "next": "15.5.29",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.1.0",
+    "@types/jest-axe": "^3.5.9",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "15.5.29",
+    "jest-axe": "^9.0.0",
+    "jsdom": "^25.0.1",
+    "postcss": "^8.5.32",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.0"
+  }
+}

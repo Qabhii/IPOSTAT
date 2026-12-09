@@ -1,0 +1,8 @@
+{
+  "success": false,
+  "error": "daily_quota_reached",
+  "message": "Daily limit of 1,000 requests reached on the Standard plan.",
+  "plan": "standard",
+  "resets_at": "23 Sep 2026, 12:00 AM IST",
+  "upgrade": "https://www.ipoguru.in/ipo-gmp-details-developer-api#pricing"
+}

@@ -1,0 +1,22 @@
+import type { ReactNode } from "react";
+
+export interface BadgeProps {
+  children: ReactNode;
+  tone?: "neutral" | "warning" | "info";
+}
+
+const TONE_CLASSES: Record<NonNullable<BadgeProps["tone"]>, string> = {
+  neutral: "bg-ink-50 text-ink-700",
+  warning: "bg-amber-100 text-amber-800",
+  info: "bg-brand-50 text-brand-800",
+};
+
+export function Badge({ children, tone = "neutral" }: BadgeProps) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE_CLASSES[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}

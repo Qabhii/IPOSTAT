@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules/
+.next/
+.next-e2e/
+dist/
+coverage/
+*.tsbuildinfo
+
+# local environment and secrets
+.env
+.env.*
+!.env.example
+
+# test artifacts
+test-results/
+playwright-report/
+
+# editor and OS
+.DS_Store
+.idea/
+.vscode/
+*.log
