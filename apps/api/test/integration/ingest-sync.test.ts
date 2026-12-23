@@ -1,6 +1,6 @@
 /**
- * A09 against real PostgreSQL 17: IPO Guru through the same pipeline, source
- * isolation, cost recorded when storage fails, the daily scheduler, restart
+ * The generic worker against real PostgreSQL 17: a permitted provider through
+ * the pipeline (the decommissioned IPO Guru adapter serves as the example), source isolation, cost recorded when storage fails, the daily scheduler, restart
  * recovery and budget enforcement across days.
  */
 import { randomBytes } from "node:crypto";
@@ -9,12 +9,12 @@ import { resolve } from "node:path";
 import type pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultMigrationsDirectory, migrate } from "../../src/db/migrate.ts";
-import { createSyntheticProvider } from "../../src/modules/ingest/synthetic.ts";
-import { startScheduler, schedulerTick } from "../../src/modules/ingest/scheduler.ts";
+import { createSyntheticProvider } from "../support/synthetic.ts";
+import { providerJob, startScheduler, schedulerTick } from "../../src/modules/ingest/scheduler.ts";
 import type { CollectedBatch, CollectionProvider } from "../../src/modules/ingest/types.ts";
 import { runIngest } from "../../src/modules/ingest/worker.ts";
-import { createIpoGuruCollector } from "../../src/modules/providers/ipoguru/collector.ts";
-import { PgResearchService } from "../../src/modules/research/pg-service.ts";
+import { createIpoGuruCollector } from "../../src/modules/legacy-gmp/ipoguru/collector.ts";
+import { PgResearchService } from "../../src/modules/catalogue/pg-service.ts";
 import { clientFor, createTempDatabase, onDatabase, testConnection, type TempDatabase } from "./support.ts";
 
 const DATASET = resolve(import.meta.dirname, "../../../../data/synthetic/ipo-demo.json");
@@ -93,6 +93,7 @@ describe("IPO Guru through the PostgreSQL pipeline", () => {
 
 describe("source isolation", () => {
   it("hides synthetic records once an authorized provider has stored data, and never mixes them", async () => {
+    await permit("src_synthetic_demo");
     await runIngest(loader, createSyntheticProvider({ datasetPath: DATASET, now: () => NOW }), opts());
     const svc = new PgResearchService(reader, { staleAfterHours: 36, now: () => NOW });
     const before = await svc.listIpos({ sort: "name", dir: "asc", page: 1, pageSize: 50 });
@@ -167,7 +168,7 @@ describe("cost recording", () => {
 describe("daily scheduler and restart recovery", () => {
   it("runs once per day after the configured hour, and not again on later ticks or after a restart", async () => {
     await permit("src_ipoguru");
-    const base = { pool: loader, providers: [guru()], hourIst: 12, checkMs: 60_000, monthlyBudgetUsd: 0 };
+    const base = { pool: loader, jobs: [providerJob(loader, guru())], hourIst: 12, checkMs: 60_000 };
     // 11:30 IST: before the hour, nothing runs.
     expect(await schedulerTick({ ...base, now: () => NOW })).toEqual([]);
     const later = new Date("2026-12-09T08:00:00Z"); // 13:30 IST
@@ -175,7 +176,7 @@ describe("daily scheduler and restart recovery", () => {
     expect(first.map((r) => r.outcome.status)).toEqual(["succeeded"]);
     // Later tick, and a "restarted" scheduler the same day: no new run.
     expect(await schedulerTick({ ...base, now: () => new Date("2026-12-09T10:00:00Z") })).toEqual([]);
-    expect(await schedulerTick({ ...base, providers: [guru()], now: () => new Date("2026-12-09T11:00:00Z") })).toEqual([]);
+    expect(await schedulerTick({ ...base, jobs: [providerJob(loader, guru())], now: () => new Date("2026-12-09T11:00:00Z") })).toEqual([]);
     expect((await admin<{ n: number }>("SELECT count(*)::int AS n FROM ipostat.sync_run WHERE source_id = 'src_ipoguru'")).rows[0]!.n).toBe(1);
     // Next IST day: runs again.
     const nextDay = await schedulerTick({ ...base, now: () => new Date("2026-12-10T08:00:00Z") });
@@ -200,7 +201,7 @@ describe("daily scheduler and restart recovery", () => {
       },
     };
     const abort = new AbortController();
-    const running = await startScheduler({ pool: loader, providers: [apify], hourIst: 0, checkMs: 60_000, monthlyBudgetUsd: 10, now: () => NOW }, abort.signal);
+    const running = await startScheduler({ pool: loader, jobs: [providerJob(loader, apify, 10)], hourIst: 0, checkMs: 60_000, now: () => NOW }, abort.signal);
     await new Promise((r) => setTimeout(r, 300));
     abort.abort();
     await running.done;

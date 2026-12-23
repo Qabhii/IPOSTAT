@@ -1,26 +1,23 @@
 /**
- * Research service and routes, with an in-test ResearchSource built from the
- * documented IPO Guru examples (test/fixtures/ipoguru, test-only). The app
- * never ships a fixture source: without a configured provider every research
- * route answers 503 provider-not-configured.
+ * Decommissioned in-memory GMP research service, with an in-test ResearchSource built from the
+ * documented IPO Guru examples (test/fixtures/ipoguru, test-only). No
+ * runtime path constructs this service since Phase 01.
  */
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
-import { PROBLEM_BASE } from "../../src/http/problem.ts";
-import { ProviderError } from "../../src/modules/providers/ipoguru/client.ts";
+import { describe, expect, it } from "vitest";
+import { ProviderError } from "../../../src/modules/legacy-gmp/ipoguru/client.ts";
 import {
   internalIpoId,
   parseCatalogue,
   parseDetail,
   parseGmpHistory,
   parseSubscription,
-} from "../../src/modules/providers/ipoguru/normalize.ts";
-import { ResearchService, ResearchUnavailable, type ResearchSource } from "../../src/modules/research/service.ts";
-import { IPOGURU_CAPABILITIES } from "../../src/modules/providers/ipoguru/capabilities.ts";
-import { bearer, createTestApp, type TestApp } from "../support/app.ts";
+} from "../../../src/modules/legacy-gmp/ipoguru/normalize.ts";
+import { ResearchService, ResearchUnavailable, type ResearchSource } from "../../../src/modules/legacy-gmp/service.ts";
+import { IPOGURU_CAPABILITIES } from "../../../src/modules/legacy-gmp/ipoguru/capabilities.ts";
 
 function fixture(name: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(new URL(`../fixtures/ipoguru/${name}.json`, import.meta.url), "utf8")) as Record<
+  return JSON.parse(readFileSync(new URL(`../../fixtures/ipoguru/${name}.json`, import.meta.url), "utf8")) as Record<
     string,
     unknown
   >;
@@ -180,122 +177,5 @@ describe("ResearchService", () => {
     const service = new ResearchService(source, { freshSeconds: 600, maxStaleSeconds: 3_600 });
     await expect(service.getIpo(internalIpoId("unknown-ipo"))).rejects.toMatchObject({ name: "ResearchNotFound" });
     expect(calls.some((c) => c.startsWith("detail:"))).toBe(false);
-  });
-});
-
-let current: TestApp | undefined;
-afterEach(async () => {
-  if (current) {
-    await current.app.close();
-    await current.pool.end().catch(() => undefined);
-    current = undefined;
-  }
-});
-
-function appWith(source: ResearchSource | null): TestApp {
-  current = createTestApp({
-    research: new ResearchService(source, { freshSeconds: 600, maxStaleSeconds: 3_600 }),
-  });
-  return current;
-}
-
-function problemSlug(body: string): string {
-  return String((JSON.parse(body) as { type: string }).type).replace(PROBLEM_BASE, "");
-}
-
-describe("research routes", () => {
-  it("require service authentication", async () => {
-    const t = appWith(fakeSource().source);
-    for (const url of ["/v1/research/ipos", `/v1/research/ipos/${LISTED_ID}`]) {
-      const res = await t.app.inject({ method: "GET", url });
-      expect(res.statusCode).toBe(401);
-    }
-  });
-
-  it("answer 503 provider-not-configured when no provider is configured", async () => {
-    const t = appWith(null);
-    for (const url of ["/v1/research/ipos", `/v1/research/ipos/${LISTED_ID}`]) {
-      const res = await t.app.inject({ method: "GET", url, headers: bearer(t.token) });
-      expect(res.statusCode).toBe(503);
-      expect(problemSlug(res.body)).toBe("provider-not-configured");
-    }
-  });
-
-  it("answer 503 upstream-unavailable with Retry-After when the provider fails and nothing is cached", async () => {
-    const t = appWith(fakeSource({ failCatalogue: true }).source);
-    const res = await t.app.inject({ method: "GET", url: "/v1/research/ipos", headers: bearer(t.token) });
-    expect(res.statusCode).toBe(503);
-    expect(problemSlug(res.body)).toBe("upstream-unavailable");
-    expect(res.headers["retry-after"]).toBe("60");
-  });
-
-  it("validate the query strictly", async () => {
-    const t = appWith(fakeSource().source);
-    for (const qs of ["board=debt", "status=draft", "pageSize=51", "page=0", "sort=price", "x=1", "page=1&page=2", `search=${"a".repeat(101)}`]) {
-      const res = await t.app.inject({ method: "GET", url: `/v1/research/ipos?${qs}`, headers: bearer(t.token) });
-      expect(res.statusCode, qs).toBe(400);
-      expect(problemSlug(res.body)).toBe("invalid-query");
-    }
-  });
-
-  it("return the catalogue with paging and source metadata, never cacheable", async () => {
-    const t = appWith(fakeSource().source);
-    const res = await t.app.inject({
-      method: "GET",
-      url: "/v1/research/ipos?board=mainboard&sort=name&dir=asc&pageSize=5",
-      headers: bearer(t.token),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.headers["cache-control"]).toBe("no-store");
-    const body = JSON.parse(res.body) as { data: Array<{ name: string }>; page: unknown; source: Record<string, unknown> };
-    expect(body.data.map((r) => r.name)).toEqual(["Skyways Air Services", "Varmora Granito"]);
-    expect(body.page).toEqual({ page: 1, pageSize: 5, totalItems: 2, totalPages: 1 });
-    expect(body.source).toMatchObject({
-      provider: "ipoguru",
-      providerName: "IPO Guru",
-      attributionUrl: "https://www.ipoguru.in",
-      stale: false,
-      plan: "standard",
-      quarantined: 0,
-    });
-    expect(typeof body.source.fetchedAt).toBe("string");
-  });
-
-  it("serve lifecycle and board counts with their coverage window", async () => {
-    const t = appWith(fakeSource().source);
-    const res = await t.app.inject({ method: "GET", url: "/v1/research/summary", headers: bearer(t.token) });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as { data: Record<string, unknown> };
-    expect(body.data).toEqual({
-      total: 3,
-      byStatus: { upcoming: 1, open: 1, closed: 0, listed: 1 },
-      byBoard: { mainboard: 2, sme: 1 },
-      withGmp: 2,
-      coverage: "test coverage window",
-    });
-  });
-
-  it("filter to records with GMP and sort by GMP percentage, highest first", async () => {
-    const t = appWith(fakeSource().source);
-    const res = await t.app.inject({ method: "GET", url: "/v1/research/ipos?hasGmp=true&sort=gmpPercent", headers: bearer(t.token) });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as { data: Array<{ gmp: unknown }> };
-    expect(body.data).toHaveLength(2);
-    expect(body.data.every((r) => r.gmp !== null)).toBe(true);
-    const bad = await t.app.inject({ method: "GET", url: "/v1/research/ipos?hasGmp=yes", headers: bearer(t.token) });
-    expect(bad.statusCode).toBe(400);
-  });
-
-  it("return one IPO by internal id, and 404 for unknown or malformed ids", async () => {
-    const t = appWith(fakeSource().source);
-    const ok = await t.app.inject({ method: "GET", url: `/v1/research/ipos/${LISTED_ID}`, headers: bearer(t.token) });
-    expect(ok.statusCode).toBe(200);
-    const body = JSON.parse(ok.body) as { data: Record<string, unknown> };
-    expect(body.data).toMatchObject({ id: LISTED_ID, name: "Skyways Air Services", status: "listed" });
-    for (const id of [internalIpoId("unknown-ipo"), "skyways-air-services-ipo", "ipo_" + "A".repeat(20)]) {
-      const res = await t.app.inject({ method: "GET", url: `/v1/research/ipos/${id}`, headers: bearer(t.token) });
-      expect(res.statusCode, id).toBe(404);
-      expect(res.body).not.toContain(id);
-    }
   });
 });

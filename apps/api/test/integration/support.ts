@@ -129,3 +129,29 @@ export async function onDatabase<T>(db: TempDatabase, fn: (client: pg.Client) =>
     await client.end().catch(() => undefined);
   }
 }
+
+/** Throwaway logins in the application's privilege groups, for tests that must run without admin rights. */
+export function testRoles(db: () => TempDatabase) {
+  const created: string[] = [];
+  return {
+    async login(group: "ipostat_api" | "ipostat_loader"): Promise<pg.Pool> {
+      const name = `ipostat_it_${group}_${randomBytes(4).toString("hex")}`;
+      const password = randomBytes(18).toString("hex");
+      created.push(name);
+      await onDatabase(db(), async (c) => {
+        // eslint-disable-next-line no-restricted-syntax -- test-only role: fixed prefix + hex, escaped
+        await c.query(`CREATE ROLE ${c.escapeIdentifier(name)} LOGIN PASSWORD ${c.escapeLiteral(password)} IN ROLE ${c.escapeIdentifier(group)}`);
+      });
+      return db().pool({ database: { ...db().connection, user: name, password } }, "ipostat-it-role");
+    },
+    /** Call after the database is dropped. */
+    async drop(): Promise<void> {
+      await admin(async (c) => {
+        for (const r of created.splice(0)) {
+          // eslint-disable-next-line no-restricted-syntax -- test-only role names we created
+          await c.query(`DROP ROLE IF EXISTS ${c.escapeIdentifier(r)}`);
+        }
+      });
+    },
+  };
+}

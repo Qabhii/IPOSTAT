@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { normalizeRow, normalizeRows, parseUpdatedOn } from "../../src/modules/providers/apify/normalize.ts";
-import { createApifyProvider } from "../../src/modules/providers/apify/provider.ts";
-import { CollectionFailed, CollectionUncertain } from "../../src/modules/ingest/types.ts";
+import { normalizeRow, normalizeRows, parseUpdatedOn } from "../../../src/modules/legacy-gmp/apify/normalize.ts";
+import { createApifyProvider } from "../../../src/modules/legacy-gmp/apify/provider.ts";
+import { CollectionFailed, CollectionUncertain } from "../../../src/modules/ingest/types.ts";
 
 const NOW = new Date("2026-12-09T06:00:00Z");
 const TOKEN = "apify_api_SYNTHETIC_TEST_TOKEN_0000";

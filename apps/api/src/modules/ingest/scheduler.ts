@@ -1,30 +1,49 @@
 /**
- * Daily scheduler (A09). Opt-in: the daemon starts only with SYNC_ENABLED=true
+ * Collection scheduler. Opt-in: the daemon starts only with SYNC_ENABLED=true
  * and at least one source in SYNC_SOURCES.
  *
- * Every `checkMs` it asks, for each configured source in turn, whether today's
- * collection is due: after `hourIst`, and only if the database says the day's
- * slot is unused. The decision lives in PostgreSQL (sync_run UNIQUE per source
- * and IST day), so restarts and a second process cannot cause a second
- * collection. A failed or uncertain collection is NOT retried the same day.
+ * Every `checkMs`, after `hourIst`, it offers each job in turn a chance to
+ * run. Whether anything is due is the job's decision, made from PostgreSQL
+ * (sync_run slots and checkpoints), so restarts and a second process cannot
+ * cause an extra collection.
  *
  * On start it closes runs a dead process left open (recoverInterruptedRuns).
  */
 import type pg from "pg";
 import type { CollectionProvider } from "./types.ts";
 import { istDate } from "./time.ts";
-import { recoverInterruptedRuns, runIngest, type IngestOutcome } from "./worker.ts";
+import { recoverInterruptedRuns, runIngest, type RunStatus } from "./worker.ts";
+
+export interface JobOutcome {
+  status: RunStatus;
+  reason: string | null;
+}
+
+export interface ScheduledJob<T extends JobOutcome = JobOutcome> {
+  sourceId: string;
+  run(now: Date, signal: AbortSignal): Promise<T>;
+}
+
+/** Answers that only mean "nothing is due": not reported on every tick. */
+const ROUTINE = new Set(["slot_already_used", "already_collected_today", "daily_attempts_used", "already_running"]);
+
+/** A job that collects one provider through the ingestion worker, at most once per IST day. */
+export function providerJob(pool: pg.Pool, provider: CollectionProvider, monthlyBudgetUsd = 0): ScheduledJob {
+  return {
+    sourceId: provider.sourceId,
+    run: (now, signal) => runIngest(pool, provider, { trigger: "scheduled", monthlyBudgetUsd, now: () => now, signal }),
+  };
+}
 
 export interface SchedulerOptions {
   pool: pg.Pool;
-  providers: CollectionProvider[];
+  jobs: ScheduledJob[];
   hourIst: number;
   checkMs: number;
-  monthlyBudgetUsd: number;
   /** Runs older than this and still open at start-up are closed as interrupted. */
   recoverAfterMs?: number;
   now?: () => Date;
-  onOutcome?: (sourceId: string, outcome: IngestOutcome) => void;
+  onOutcome?: (sourceId: string, outcome: JobOutcome) => void;
   onError?: (sourceId: string) => void;
 }
 
@@ -32,25 +51,20 @@ export function istHour(at: Date): number {
   return new Date(at.getTime() + 330 * 60_000).getUTCHours();
 }
 
-/** One pass over all sources; returns the outcomes of the sources that were due. */
-export async function schedulerTick(options: SchedulerOptions): Promise<Array<{ sourceId: string; outcome: IngestOutcome }>> {
+/** One pass over all jobs; returns the outcomes of the ones that were due. */
+export async function schedulerTick(options: SchedulerOptions, signal: AbortSignal = new AbortController().signal): Promise<Array<{ sourceId: string; outcome: JobOutcome }>> {
   const now = (options.now ?? (() => new Date()))();
   if (istHour(now) < options.hourIst) return [];
-  const results: Array<{ sourceId: string; outcome: IngestOutcome }> = [];
-  for (const provider of options.providers) {
+  const results: Array<{ sourceId: string; outcome: JobOutcome }> = [];
+  for (const job of options.jobs) {
+    if (signal.aborted) break;
     try {
-      const outcome = await runIngest(options.pool, provider, {
-        trigger: "scheduled",
-        monthlyBudgetUsd: options.monthlyBudgetUsd,
-        now: () => now,
-      });
-      // "slot_already_used" is the normal answer for every tick after the first.
-      if (outcome.reason !== "slot_already_used") {
-        options.onOutcome?.(provider.sourceId, outcome);
-        results.push({ sourceId: provider.sourceId, outcome });
-      }
+      const outcome = await job.run(now, signal);
+      if (outcome.reason !== null && ROUTINE.has(outcome.reason)) continue;
+      options.onOutcome?.(job.sourceId, outcome);
+      results.push({ sourceId: job.sourceId, outcome });
     } catch {
-      options.onError?.(provider.sourceId);
+      options.onError?.(job.sourceId);
     }
   }
   return results;
@@ -66,17 +80,20 @@ export async function startScheduler(options: SchedulerOptions, signal: AbortSig
   await recoverInterruptedRuns(options.pool, new Date(now.getTime() - (options.recoverAfterMs ?? 15 * 60_000)));
   let timer: NodeJS.Timeout | undefined;
   let stopped = false;
+  let pass: Promise<unknown> = Promise.resolve();
   let resolveDone: () => void = () => undefined;
   const done = new Promise<void>((r) => (resolveDone = r));
   const stop = () => {
     stopped = true;
     if (timer) clearTimeout(timer);
-    resolveDone();
+    // The current pass finishes first, so its run is closed before the pool ends.
+    void pass.then(resolveDone);
   };
   signal.addEventListener("abort", stop, { once: true });
   const loop = async () => {
     if (stopped) return;
-    await schedulerTick(options);
+    pass = schedulerTick(options, signal);
+    await pass;
     if (!stopped) timer = setTimeout(() => void loop(), options.checkMs);
   };
   void loop();

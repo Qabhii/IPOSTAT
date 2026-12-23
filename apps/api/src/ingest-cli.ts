@@ -1,91 +1,53 @@
 /**
- * Ingestion worker entry point (A08), independent of the API process.
+ * Data ingestion entry point, independent of the API process and of user requests.
  *
- *   pnpm --filter @ipo-stat/api ingest -- --source synthetic
- *   pnpm --filter @ipo-stat/api ingest -- --source ipoguru
- *   pnpm --filter @ipo-stat/api ingest -- --source apify --confirm-billable
- *   pnpm --filter @ipo-stat/api ingest -- --daemon      (scheduled; SYNC_ENABLED=true and SYNC_SOURCES)
+ *   ingest --source sebi [--resume-after-refusal]       filing lists; needs SYNC_ENABLED=true
+ *   ingest --source official --file <import.json>       facts read from official documents
+ *   ingest --listing-file <page.html> --stream <draft|rhp|prospectus>
+ *                                                       backfill from a SEBI list page saved in a browser
+ *   ingest --document-file <file.pdf> --document <id>   store a copy; refused unless storage is permitted
+ *   ingest --daemon                                     scheduled; SYNC_ENABLED=true and SYNC_SOURCES
  *
- * The synthetic source needs no network. The apify source is billable and
- * runs only when ALL of these hold: SYNC_ENABLED=true, APIFY_API_TOKEN is set,
- * PROVIDER_MONTHLY_BUDGET_USD covers the run's maximum charge, the
- * --confirm-billable flag is present, the source's storage permission is
- * recorded in the database, and today's slot has not been used. Output is
- * fixed text and counts only: never tokens, URLs, provider text or SQL errors.
+ * No source is billable. Every command is safe to repeat. Output is fixed
+ * text and counts only: never credentials, page text or SQL errors.
  */
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import type pg from "pg";
 import { ConfigError, parseIngestConfig } from "./config/env.ts";
 import { createPool, closePool } from "./db/pool.ts";
 import { safeError } from "./logging/logger.ts";
+import { SEBI_SOURCE_ID, STREAMS } from "./modules/documents/sebi.ts";
+import { storeDocumentFile } from "./modules/documents/store.ts";
+import { importSavedList, syncFilings } from "./modules/documents/sync.ts";
+import { createOfficialImport } from "./modules/ingest/manual-official.ts";
 import { startScheduler } from "./modules/ingest/scheduler.ts";
-import { runIngest, type IngestOutcome } from "./modules/ingest/worker.ts";
-import { IpoGuruClient } from "./modules/providers/ipoguru/client.ts";
-import { createIpoGuruCollector } from "./modules/providers/ipoguru/collector.ts";
-import { createSyntheticProvider } from "./modules/ingest/synthetic.ts";
-import { createApifyProvider } from "./modules/providers/apify/provider.ts";
-import type { CollectionProvider } from "./modules/ingest/types.ts";
+import { runIngest } from "./modules/ingest/worker.ts";
 
-function flag(name: string): string | true | undefined {
+const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+/** pnpm runs scripts in the package folder; paths are given from where the user typed the command. */
+const userPath = (p: string) => resolve(process.env.INIT_CWD ?? process.cwd(), p);
+
+const has = (name: string) => process.argv.includes(`--${name}`);
+function value(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
-  if (i < 0) return undefined;
-  const next = process.argv[i + 1];
-  return next === undefined || next.startsWith("--") ? true : next;
+  const next = i < 0 ? undefined : process.argv[i + 1];
+  return next?.startsWith("--") ? undefined : next;
 }
+
+const print = (o: object) => process.stdout.write(`${JSON.stringify(o)}\n`);
+function refuse(message: string): number {
+  process.stderr.write(`${message}\n`);
+  return 78;
+}
+const exitCode = (status: string) => (status === "succeeded" || status === "skipped" ? 0 : 1);
 
 type Config = ReturnType<typeof parseIngestConfig>;
 
-/** Builds a provider or explains why it cannot run. Never reads or prints a secret. */
-function buildProvider(name: string, config: Config, opts: { confirmedBillable: boolean }): CollectionProvider | string {
-  if (name === "synthetic") {
-    return createSyntheticProvider({ datasetPath: resolve(import.meta.dirname, "../../../data/synthetic/ipo-demo.json") });
-  }
-  if (!config.SYNC_ENABLED) return "live collection is disabled: set SYNC_ENABLED=true";
-  if (name === "apify") {
-    if (!config.APIFY_API_TOKEN) return "APIFY_API_TOKEN is not set";
-    if (!opts.confirmedBillable) return "a billable collection needs --confirm-billable";
-    if (config.PROVIDER_MONTHLY_BUDGET_USD < config.APIFY_MAX_CHARGE_USD) return "PROVIDER_MONTHLY_BUDGET_USD is below the per-run cap";
-    return createApifyProvider({ token: config.APIFY_API_TOKEN, maxItems: config.APIFY_MAX_ITEMS, maxChargeUsd: config.APIFY_MAX_CHARGE_USD });
-  }
-  if (name === "ipoguru") {
-    if (!config.IPOGURU_API_KEY) return "IPOGURU_API_KEY is not set";
-    return createIpoGuruCollector({
-      client: new IpoGuruClient({ apiKey: config.IPOGURU_API_KEY, timeoutMs: config.IPOGURU_TIMEOUT_MS, maxPerMinute: config.IPOGURU_MAX_PER_MINUTE }),
-      catalogueMonths: config.IPOGURU_CATALOGUE_MONTHS,
-    });
-  }
-  return "--source must be synthetic, apify or ipoguru";
-}
-
-async function run(): Promise<number> {
-  let config;
+async function withPool(config: Config, name: string, fn: (pool: pg.Pool) => Promise<number>): Promise<number> {
+  const pool = createPool(config, { warn: () => undefined }, name);
   try {
-    config = parseIngestConfig(process.env);
-  } catch (err) {
-    if (err instanceof ConfigError) {
-      process.stderr.write(`${err.message}\n`);
-      return 78;
-    }
-    throw err;
-  }
-  const abort = new AbortController();
-  process.once("SIGTERM", () => abort.abort());
-  process.once("SIGINT", () => abort.abort());
-
-  if (process.argv.includes("--daemon")) return daemon(config, abort);
-
-  const sourceName = flag("source");
-  const provider = buildProvider(typeof sourceName === "string" ? sourceName : "", config, { confirmedBillable: flag("confirm-billable") === true });
-  if (typeof provider === "string") return refuse(provider);
-
-  const pool = createPool(config, { warn: () => undefined }, "ipostat-ingest");
-  try {
-    const outcome = await runIngest(pool, provider, {
-      trigger: "manual",
-      monthlyBudgetUsd: config.PROVIDER_MONTHLY_BUDGET_USD,
-      signal: abort.signal,
-    });
-    process.stdout.write(`${JSON.stringify(summary(provider.sourceId, outcome))}\n`);
-    return outcome.status === "succeeded" || outcome.status === "skipped" ? 0 : 1;
+    return await fn(pool);
   } catch (err) {
     process.stderr.write(`ingestion failed: ${JSON.stringify(safeError(err))}\n`);
     return 1;
@@ -94,58 +56,98 @@ async function run(): Promise<number> {
   }
 }
 
-function summary(source: string, outcome: IngestOutcome) {
-  const p = outcome.persisted;
-  return {
-    source,
-    status: outcome.status,
-    reason: outcome.reason,
-    syncRunId: outcome.syncRunId,
-    duplicateBatch: p?.duplicate ?? null,
-    records: p?.ipos ?? null,
-    observationsWritten: p?.observationsWritten ?? null,
-    observationsUnchanged: p?.observationsUnchanged ?? null,
-    quarantined: p?.recordsQuarantined ?? null,
-    chargedUsd: outcome.chargedUsd,
-  };
+async function run(): Promise<number> {
+  let config: Config;
+  try {
+    config = parseIngestConfig(process.env);
+  } catch (err) {
+    if (err instanceof ConfigError) return refuse(err.message);
+    throw err;
+  }
+  const abort = new AbortController();
+  process.once("SIGTERM", () => abort.abort());
+  process.once("SIGINT", () => abort.abort());
+
+  if (has("daemon")) return daemon(config, abort.signal);
+
+  const listing = value("listing-file");
+  if (listing !== undefined) {
+    const stream = STREAMS.find((s) => s === value("stream"));
+    if (!stream) return refuse(`--stream must be one of ${STREAMS.join(", ")}`);
+    const html = await readFile(userPath(listing), "utf8").catch(() => null);
+    if (html === null) return refuse("the listing file cannot be read");
+    return withPool(config, "ipostat-ingest", async (pool) => {
+      const outcome = await importSavedList(pool, html, stream);
+      print({ source: SEBI_SOURCE_ID, ...outcome });
+      return exitCode(outcome.status);
+    });
+  }
+
+  const document = value("document-file");
+  if (document !== undefined) {
+    const id = value("document") ?? "";
+    if (!/^[1-9]\d{0,14}$/.test(id)) return refuse("--document must be a document id");
+    const bytes = await readFile(userPath(document)).catch(() => null);
+    if (bytes === null) return refuse("the document file cannot be read");
+    return withPool(config, "ipostat-ingest", async (pool) => {
+      const outcome = await storeDocumentFile(pool, config.DOCUMENT_STORE_DIR ?? resolve(REPO_ROOT, "storage/documents"), Number(id), bytes, "manual_import");
+      print(outcome);
+      return outcome.status === "refused" ? 1 : 0;
+    });
+  }
+
+  const source = value("source");
+  if (source === "sebi") {
+    if (!config.SYNC_ENABLED) return refuse("live collection is disabled: set SYNC_ENABLED=true");
+    return withPool(config, "ipostat-ingest", async (pool) => {
+      const outcome = await syncFilings(pool, { trigger: "manual", signal: abort.signal, resumeAfterRefusal: has("resume-after-refusal") });
+      print({ source: SEBI_SOURCE_ID, ...outcome });
+      return exitCode(outcome.status);
+    });
+  }
+  if (source === "official") {
+    const file = value("file");
+    if (file === undefined) return refuse("--file is required: the import file");
+    return withPool(config, "ipostat-ingest", async (pool) => {
+      const provider = createOfficialImport({ path: userPath(file) });
+      const outcome = await runIngest(pool, provider, { trigger: "manual", monthlyBudgetUsd: 0, signal: abort.signal });
+      const p = outcome.persisted;
+      print({
+        source: provider.sourceId,
+        status: outcome.status,
+        reason: outcome.reason,
+        syncRunId: outcome.syncRunId,
+        records: p?.ipos ?? null,
+        observationsWritten: p?.observationsWritten ?? null,
+        observationsUnchanged: p?.observationsUnchanged ?? null,
+        quarantined: p?.recordsQuarantined ?? null,
+      });
+      // A rejected issue is a problem the operator must see, even though the valid ones were stored.
+      return (p?.recordsQuarantined ?? 0) > 0 ? 1 : exitCode(outcome.status);
+    });
+  }
+  return refuse("use --source sebi, --source official, --listing-file, --document-file or --daemon");
 }
 
-/** Scheduled collection: opt-in (SYNC_ENABLED=true and SYNC_SOURCES), at most one run per source per IST day. */
-async function daemon(config: Config, abort: AbortController): Promise<number> {
+async function daemon(config: Config, signal: AbortSignal): Promise<number> {
   if (!config.SYNC_ENABLED) return refuse("scheduled collection is disabled: set SYNC_ENABLED=true");
-  if (config.SYNC_SOURCES.length === 0) return refuse("SYNC_SOURCES is empty: list ipoguru and/or apify");
-  const providers: CollectionProvider[] = [];
-  for (const name of config.SYNC_SOURCES) {
-    // Listing a source in SYNC_SOURCES is the owner's explicit configuration of its scheduled runs.
-    const p = buildProvider(name, config, { confirmedBillable: true });
-    if (typeof p === "string") return refuse(`${name}: ${p}`);
-    providers.push(p);
-  }
-  const pool = createPool(config, { warn: () => undefined }, "ipostat-ingest-daemon");
-  process.stdout.write(`${JSON.stringify({ daemon: "started", sources: config.SYNC_SOURCES, hourIst: config.SYNC_HOUR_IST })}\n`);
-  try {
+  if (config.SYNC_SOURCES.length === 0) return refuse("SYNC_SOURCES is empty: list sebi");
+  return withPool(config, "ipostat-ingest-daemon", async (pool) => {
+    print({ daemon: "started", sources: config.SYNC_SOURCES, hourIst: config.SYNC_HOUR_IST });
     const running = await startScheduler(
       {
         pool,
-        providers,
+        jobs: [{ sourceId: SEBI_SOURCE_ID, run: (now, s) => syncFilings(pool, { trigger: "scheduled", now: () => now, signal: s }) }],
         hourIst: config.SYNC_HOUR_IST,
         checkMs: config.SYNC_CHECK_MINUTES * 60_000,
-        monthlyBudgetUsd: config.PROVIDER_MONTHLY_BUDGET_USD,
-        onOutcome: (source, outcome) => process.stdout.write(`${JSON.stringify(summary(source, outcome))}\n`),
+        onOutcome: (source, outcome) => print({ source, ...outcome }),
         onError: (source) => process.stderr.write(`${JSON.stringify({ source, error: "scheduler_tick_failed" })}\n`),
       },
-      abort.signal,
+      signal,
     );
     await running.done;
     return 0;
-  } finally {
-    await closePool(pool);
-  }
-}
-
-function refuse(message: string): number {
-  process.stderr.write(`${message}\n`);
-  return 78;
+  });
 }
 
 process.exitCode = await run();

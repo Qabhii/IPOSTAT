@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createIpoGuruCollector } from "../../src/modules/providers/ipoguru/collector.ts";
-import { ProviderError } from "../../src/modules/providers/ipoguru/client.ts";
-import { CollectionFailed } from "../../src/modules/ingest/types.ts";
+import { createIpoGuruCollector } from "../../../src/modules/legacy-gmp/ipoguru/collector.ts";
+import { ProviderError } from "../../../src/modules/legacy-gmp/ipoguru/client.ts";
+import { CollectionFailed } from "../../../src/modules/ingest/types.ts";
 
-const catalogue = JSON.parse(readFileSync(new URL("../fixtures/ipoguru/catalogue.json", import.meta.url), "utf8")) as unknown;
+const catalogue = JSON.parse(readFileSync(new URL("../../fixtures/ipoguru/catalogue.json", import.meta.url), "utf8")) as unknown;
 const NOW = new Date("2026-12-09T06:00:00Z");
 const ctx = { signal: new AbortController().signal };
 

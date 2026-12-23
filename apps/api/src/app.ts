@@ -30,8 +30,8 @@ import { assertNoBody, assertNoOrigin, assertUrlLength } from "./http/guards.ts"
 import { HttpProblem, PROBLEM_CONTENT_TYPE, problemBody, type ProblemSlug } from "./http/problem.ts";
 import type { ServiceAuthenticator, ServiceIdentity } from "./http/service-auth.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
-import { registerResearchRoutes } from "./modules/research/routes.ts";
-import type { ResearchReader } from "./modules/research/service.ts";
+import { registerResearchRoutes } from "./modules/catalogue/routes.ts";
+import type { ResearchReader } from "./modules/catalogue/query.ts";
 
 declare module "fastify" {
   interface FastifyContextConfig {

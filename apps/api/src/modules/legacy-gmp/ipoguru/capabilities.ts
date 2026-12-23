@@ -5,7 +5,7 @@
  * are what the provider PUBLISHES; anything unpublished is marked as such.
  * No written licence has been received (docs/providers/PROVIDER_PERMISSION_REQUESTS.md).
  */
-import type { ProviderCapabilities } from "../../research/domain.ts";
+import type { ProviderCapabilities } from "../domain.ts";
 
 export const IPOGURU_CAPABILITIES: ProviderCapabilities = {
   provider: "ipoguru",

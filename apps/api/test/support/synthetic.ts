@@ -10,9 +10,9 @@
  */
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { toPaise } from "../research/decimal.ts";
-import { istDate } from "./time.ts";
-import type { CollectedBatch, CollectedIpo, CollectedObservation, CollectionProvider } from "./types.ts";
+import { toPaise } from "../../src/modules/ingest/decimal.ts";
+import { istDate } from "../../src/modules/ingest/time.ts";
+import type { CollectedBatch, CollectedIpo, CollectedObservation, CollectionProvider } from "../../src/modules/ingest/types.ts";
 
 export const SYNTHETIC_SOURCE_ID = "src_synthetic_demo";
 

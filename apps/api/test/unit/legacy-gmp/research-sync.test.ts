@@ -3,12 +3,12 @@
  * invented, test-only records (no network, fake clock).
  */
 import { describe, expect, it } from "vitest";
-import { ProviderError } from "../../src/modules/providers/ipoguru/client.ts";
-import { IPOGURU_CAPABILITIES } from "../../src/modules/providers/ipoguru/capabilities.ts";
-import { internalIpoId } from "../../src/modules/providers/ipoguru/normalize.ts";
-import type { IpoRecord, IpoStatus } from "../../src/modules/research/domain.ts";
-import { ResearchService, type ResearchSource } from "../../src/modules/research/service.ts";
-import { DEFAULT_SYNC, ResearchSync, inBiddingWindow } from "../../src/modules/research/sync.ts";
+import { ProviderError } from "../../../src/modules/legacy-gmp/ipoguru/client.ts";
+import { IPOGURU_CAPABILITIES } from "../../../src/modules/legacy-gmp/ipoguru/capabilities.ts";
+import { internalIpoId } from "../../../src/modules/legacy-gmp/ipoguru/normalize.ts";
+import type { IpoRecord, IpoStatus } from "../../../src/modules/legacy-gmp/domain.ts";
+import { ResearchService, type ResearchSource } from "../../../src/modules/legacy-gmp/service.ts";
+import { DEFAULT_SYNC, ResearchSync, inBiddingWindow } from "../../../src/modules/legacy-gmp/sync.ts";
 
 function record(slug: string, status: IpoStatus): IpoRecord {
   return {

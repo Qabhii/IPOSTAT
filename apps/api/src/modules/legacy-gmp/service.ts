@@ -17,7 +17,7 @@
  * not configured or fails with nothing cached, callers get an explicit
  * unavailable error.
  */
-import { ProviderError } from "../providers/ipoguru/client.ts";
+import { ProviderError } from "./ipoguru/client.ts";
 import type {
   Board,
   CatalogueSummary,

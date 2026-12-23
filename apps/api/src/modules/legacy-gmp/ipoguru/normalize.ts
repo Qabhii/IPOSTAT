@@ -12,7 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { toDecimalText, toPaise } from "../../research/decimal.ts";
+import { toDecimalText, toPaise } from "../../ingest/decimal.ts";
 import type {
   Board,
   GmpHistoryPoint,
@@ -21,7 +21,7 @@ import type {
   IpoRecord,
   IpoStatus,
   SubscriptionSnapshot,
-} from "../../research/domain.ts";
+} from "../domain.ts";
 
 export const IPOGURU_SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

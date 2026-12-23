@@ -4,13 +4,16 @@ import {
   EXAMPLE_TOKEN_PLACEHOLDER,
   parseApiConfig,
   parseDatabaseConfig,
+  parseIngestConfig,
 } from "../../src/config/env.ts";
 
 const TOKEN = "A".repeat(20) + "synthetic-token-value";
 const DB_URL = "postgres://synthetic_user:synthetic-pw-123@127.0.0.1:55432/ipostat";
 
+const READER_URL = "postgres://synthetic_reader:synthetic-pw-456@127.0.0.1:55432/ipostat";
+
 function valid(overrides: Record<string, string | undefined> = {}) {
-  return { DATABASE_URL: DB_URL, SVC_WEB_TOKEN: TOKEN, ...overrides };
+  return { DATABASE_URL: DB_URL, API_DATABASE_URL: READER_URL, SVC_WEB_TOKEN: TOKEN, ...overrides };
 }
 
 function problemsOf(fn: () => unknown): readonly string[] {
@@ -147,49 +150,37 @@ describe("parseDatabaseConfig", () => {
   });
 });
 
-describe("IPO Guru provider settings (A07/master directive)", () => {
-  const KEY = "synthetic-provider-key-0123456789";
-
-  it("keeps the provider off by default, with documented-safe defaults", () => {
-    const config = parseApiConfig(valid());
-    expect(config.IPOGURU_ENABLED).toBe(false);
-    expect(config.IPOGURU_CACHE_SECONDS).toBe(600);
-    expect(config.IPOGURU_MAX_PER_MINUTE).toBe(20);
+describe("research store", () => {
+  it("serves only from PostgreSQL, through the reader identity", () => {
+    expect(parseApiConfig(valid()).RESEARCH_STORE).toBe("postgres");
+    expect(problemsOf(() => parseApiConfig(valid({ RESEARCH_STORE: "memory" })))).toHaveLength(1);
+    expect(problemsOf(() => parseApiConfig(valid({ API_DATABASE_URL: undefined })))).toEqual(["API_DATABASE_URL is required"]);
+    const problems = problemsOf(() => parseApiConfig(valid({ API_DATABASE_URL: "postgres://u:secret-pw@db.example.com/x" })));
+    expect(problems.join("\n")).not.toContain("secret-pw");
   });
 
-  it("requires a key when enabled, and never echoes the key in problems", () => {
-    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "true" })))).toContain(
-      "IPOGURU_API_KEY is required when IPOGURU_ENABLED=true",
-    );
-    const bad = "short key with spaces";
-    const problems = problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "true", IPOGURU_API_KEY: bad })));
-    expect(problems.join("\n")).not.toContain(bad);
-    expect(parseApiConfig(valid({ IPOGURU_ENABLED: "true", IPOGURU_API_KEY: KEY })).IPOGURU_ENABLED).toBe(true);
-  });
-
-  it("bounds freshness to the provider's 5-15 minute caching guidance and rate to the top plan", () => {
-    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_CACHE_SECONDS: "60" })))).toHaveLength(1);
-    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_CACHE_SECONDS: "3600" })))).toHaveLength(1);
-    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_MAX_PER_MINUTE: "100" })))).toHaveLength(1);
-    expect(problemsOf(() => parseApiConfig(valid({ IPOGURU_ENABLED: "yes" })))).toHaveLength(1);
+  it("ignores leftover GMP provider settings", () => {
+    const config = parseApiConfig(valid({ IPOGURU_ENABLED: "true", IPOGURU_API_KEY: "leftover-key-0123456789" }));
+    expect(JSON.stringify(config)).not.toMatch(/ipoguru|leftover/i);
   });
 });
 
-describe("ingestion worker configuration (A09)", () => {
-  const base = { LOADER_DATABASE_URL: "postgres://u:p@127.0.0.1:55432/ipostat" };
-  it("keeps live synchronization off and the Apify run cap at $0.125 by default", async () => {
-    const { parseIngestConfig } = await import("../../src/config/env.ts");
-    const c = parseIngestConfig(base);
-    expect(c).toMatchObject({ SYNC_ENABLED: false, SYNC_SOURCES: [], APIFY_MAX_CHARGE_USD: 0.125, PROVIDER_MONTHLY_BUDGET_USD: 0, SYNC_HOUR_IST: 7 });
+describe("parseIngestConfig", () => {
+  const base = { LOADER_DATABASE_URL: "postgres://synthetic_loader:synthetic-pw-1@127.0.0.1:55432/ipostat" };
+
+  it("keeps live collection off by default", () => {
+    expect(parseIngestConfig(base)).toMatchObject({ SYNC_ENABLED: false, SYNC_SOURCES: [], SYNC_HOUR_IST: 7 });
   });
-  it("rejects unknown sync sources and non-loopback databases without echoing values", async () => {
-    const { parseIngestConfig, ConfigError } = await import("../../src/config/env.ts");
-    expect(() => parseIngestConfig({ ...base, SYNC_SOURCES: "ipoguru,evil" })).toThrow(ConfigError);
-    expect(() => parseIngestConfig({ LOADER_DATABASE_URL: "postgres://u:secretpw@db.example.com:5432/x" })).toThrow(/LOADER_DATABASE_URL/);
-    try {
-      parseIngestConfig({ LOADER_DATABASE_URL: "postgres://u:secretpw@db.example.com:5432/x" });
-    } catch (e) {
-      expect(String((e as Error).message)).not.toContain("secretpw");
+
+  it("accepts only official sources and refuses the decommissioned GMP providers", () => {
+    expect(parseIngestConfig({ ...base, SYNC_SOURCES: "sebi, sebi" }).SYNC_SOURCES).toEqual(["sebi"]);
+    for (const name of ["apify", "ipoguru", "synthetic", "nse"]) {
+      expect(problemsOf(() => parseIngestConfig({ ...base, SYNC_SOURCES: name }))).toEqual(["SYNC_SOURCES may list only sebi"]);
     }
+  });
+
+  it("refuses a non-loopback database without echoing it", () => {
+    const problems = problemsOf(() => parseIngestConfig({ LOADER_DATABASE_URL: "postgres://u:secret-pw@db.example.com/x" }));
+    expect(problems.join("\n")).not.toContain("secret-pw");
   });
 });

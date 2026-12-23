@@ -132,54 +132,22 @@ const apiShape = {
   }),
   REQUEST_TIMEOUT_MS: intFromString("REQUEST_TIMEOUT_MS", 1_000, 60_000, 10_000),
   SHUTDOWN_TIMEOUT_MS: intFromString("SHUTDOWN_TIMEOUT_MS", 1_000, 60_000, 10_000),
-  // IPO Guru provider (A07/master directive). Off unless explicitly enabled
-  // with a key; the key is validated for shape only and never echoed.
-  IPOGURU_ENABLED: z
-    .enum(["true", "false"], { message: "IPOGURU_ENABLED must be true or false" })
-    .optional()
-    .transform((v) => v === "true"),
-  IPOGURU_API_KEY: z
-    .string()
-    .optional()
-    .superRefine((raw, ctx) => {
-      if (raw === undefined || raw === "") return;
-      if (raw.length < 16 || raw.length > 256 || !/^[\x21-\x7e]+$/.test(raw)) {
-        ctx.addIssue({
-          code: "custom",
-          message: "IPOGURU_API_KEY must be 16 to 256 printable characters without spaces",
-        });
-      }
-    }),
-  // Freshness 5-15 minutes, per the provider's published caching guidance.
-  IPOGURU_CACHE_SECONDS: intFromString("IPOGURU_CACHE_SECONDS", 300, 900, 600),
-  IPOGURU_MAX_STALE_SECONDS: intFromString("IPOGURU_MAX_STALE_SECONDS", 900, 7_200, 3_600),
-  IPOGURU_TIMEOUT_MS: intFromString("IPOGURU_TIMEOUT_MS", 1_000, 20_000, 8_000),
-  IPOGURU_MAX_PER_MINUTE: intFromString("IPOGURU_MAX_PER_MINUTE", 1, 40, 20),
-  IPOGURU_CATALOGUE_MONTHS: intFromString("IPOGURU_CATALOGUE_MONTHS", 1, 24, 6),
-  // Where research data comes from. "memory" keeps the provider-backed cache;
-  // "postgres" serves only what the ingestion worker stored (A08) and never
-  // calls a provider on a user request.
+  // Research data is always served from PostgreSQL. The variable stays so an
+  // old configuration that asks for the removed provider cache is refused.
   RESEARCH_STORE: z
-    .enum(["memory", "postgres"], { message: "RESEARCH_STORE must be memory or postgres" })
+    .enum(["postgres"], { message: "RESEARCH_STORE must be postgres: the in-memory provider store was removed" })
     .optional()
-    .transform((v) => v ?? "memory"),
-  // The least-privilege reader identity (ipostat_api_rt) used in postgres mode.
-  API_DATABASE_URL: z.string().optional(),
+    .transform((v) => v ?? "postgres"),
+  // The least-privilege reader identity (ipostat_api_rt).
+  API_DATABASE_URL: loopbackPostgresUrl("API_DATABASE_URL"),
   RESEARCH_STALE_HOURS: intFromString("RESEARCH_STALE_HOURS", 1, 720, 36),
 };
 
 const databaseSchema = z.object(databaseShape);
-const apiSchema = z.object(apiShape).superRefine((v, ctx) => {
-  if (v.RESEARCH_STORE === "postgres" && (v.API_DATABASE_URL === undefined || v.API_DATABASE_URL === "")) {
-    ctx.addIssue({ code: "custom", message: "API_DATABASE_URL is required when RESEARCH_STORE=postgres" });
-  }
-  if (v.IPOGURU_ENABLED && !v.IPOGURU_API_KEY) {
-    ctx.addIssue({ code: "custom", message: "IPOGURU_API_KEY is required when IPOGURU_ENABLED=true" });
-  }
-});
+const apiSchema = z.object(apiShape);
 
 /** The validated URL is exposed only as structured fields under `database`. */
-type WithDatabase<T> = Omit<T, "DATABASE_URL"> & { database: PgConnection };
+type WithDatabase<T> = Omit<T, "DATABASE_URL" | "API_DATABASE_URL"> & { database: PgConnection };
 
 export type DatabaseConfig = WithDatabase<z.infer<typeof databaseSchema>>;
 export type ApiConfig = WithDatabase<z.infer<typeof apiSchema>>;
@@ -247,19 +215,6 @@ export function parseApiDatabaseUrl(env: Env): PgConnection {
 }
 
 /** Variables for the ingestion worker (a separate entry point from the API). */
-const usd = (name: string, max: number, fallback: number) =>
-  z
-    .string()
-    .optional()
-    .transform((raw, ctx) => {
-      if (raw === undefined || raw === "") return fallback;
-      if (!/^\d{1,4}(\.\d{1,4})?$/.test(raw) || Number(raw) > max) {
-        ctx.addIssue({ code: "custom", message: `${name} must be a decimal amount of at most ${max}` });
-        return z.NEVER;
-      }
-      return Number(raw);
-    });
-
 const ingestSchema = z.object({
   NODE_ENV: nodeEnv,
   LOG_LEVEL: logLevel,
@@ -273,30 +228,18 @@ const ingestSchema = z.object({
     .enum(["true", "false"], { message: "SYNC_ENABLED must be true or false" })
     .optional()
     .transform((v) => v === "true"),
-  APIFY_API_TOKEN: z
+  // Where stored document copies are kept; default storage/documents in the repository.
+  DOCUMENT_STORE_DIR: z
     .string()
     .optional()
-    .superRefine((raw, ctx) => {
-      if (raw === undefined || raw === "") return;
-      if (raw.length < 16 || raw.length > 256 || !/^[\x21-\x7e]+$/.test(raw)) {
-        ctx.addIssue({ code: "custom", message: "APIFY_API_TOKEN must be 16 to 256 printable characters without spaces" });
+    .transform((raw, ctx) => {
+      if (raw === undefined || raw === "") return undefined;
+      if (!raw.startsWith("/")) {
+        ctx.addIssue({ code: "custom", message: "DOCUMENT_STORE_DIR must be an absolute path" });
+        return z.NEVER;
       }
+      return raw;
     }),
-  APIFY_MAX_ITEMS: intFromString("APIFY_MAX_ITEMS", 1, 500, 100),
-  APIFY_MAX_CHARGE_USD: usd("APIFY_MAX_CHARGE_USD", 5, 0.125),
-  // IPO Guru collection (same variables as the API's provider mode).
-  IPOGURU_API_KEY: z
-    .string()
-    .optional()
-    .superRefine((raw, ctx) => {
-      if (raw === undefined || raw === "") return;
-      if (raw.length < 16 || raw.length > 256 || !/^[\x21-\x7e]+$/.test(raw)) {
-        ctx.addIssue({ code: "custom", message: "IPOGURU_API_KEY must be 16 to 256 printable characters without spaces" });
-      }
-    }),
-  IPOGURU_TIMEOUT_MS: intFromString("IPOGURU_TIMEOUT_MS", 1_000, 20_000, 8_000),
-  IPOGURU_MAX_PER_MINUTE: intFromString("IPOGURU_MAX_PER_MINUTE", 1, 40, 20),
-  IPOGURU_CATALOGUE_MONTHS: intFromString("IPOGURU_CATALOGUE_MONTHS", 1, 24, 6),
   // Scheduled collection (daemon): which sources, and when. Empty = none.
   SYNC_SOURCES: z
     .string()
@@ -304,18 +247,16 @@ const ingestSchema = z.object({
     .transform((raw, ctx) => {
       const names = (raw ?? "").split(",").map((v) => v.trim()).filter((v) => v !== "");
       for (const n of names) {
-        if (n !== "ipoguru" && n !== "apify") {
-          ctx.addIssue({ code: "custom", message: "SYNC_SOURCES may list only ipoguru and apify" });
+        if (n !== "sebi") {
+          ctx.addIssue({ code: "custom", message: "SYNC_SOURCES may list only sebi" });
           return z.NEVER;
         }
       }
-      return [...new Set(names)] as Array<"ipoguru" | "apify">;
+      return [...new Set(names)] as Array<"sebi">;
     }),
   // Earliest IST hour at which the day's scheduled collection may start.
   SYNC_HOUR_IST: intFromString("SYNC_HOUR_IST", 0, 23, 7),
   SYNC_CHECK_MINUTES: intFromString("SYNC_CHECK_MINUTES", 1, 60, 15),
-  // 0 means no paid collection may run: the default.
-  PROVIDER_MONTHLY_BUDGET_USD: usd("PROVIDER_MONTHLY_BUDGET_USD", 100, 0),
 });
 
 export type IngestConfig = Omit<z.infer<typeof ingestSchema>, "LOADER_DATABASE_URL"> & { database: PgConnection };

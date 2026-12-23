@@ -59,6 +59,7 @@ describe("main process", () => {
     const port = String(41_000 + Math.floor(Math.random() * 2_000));
     const proc = start({
       DATABASE_URL: `postgres://u:${password}@127.0.0.1:1/ipostat`,
+      API_DATABASE_URL: `postgres://r:${password}@127.0.0.1:1/ipostat`,
       SVC_WEB_TOKEN: token,
       API_PORT: port,
     });

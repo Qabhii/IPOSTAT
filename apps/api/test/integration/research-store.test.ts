@@ -9,11 +9,11 @@ import { resolve } from "node:path";
 import type pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultMigrationsDirectory, migrate } from "../../src/db/migrate.ts";
-import { createSyntheticProvider } from "../../src/modules/ingest/synthetic.ts";
+import { createSyntheticProvider } from "../support/synthetic.ts";
 import { CollectionUncertain, type CollectedBatch, type CollectionProvider } from "../../src/modules/ingest/types.ts";
 import { runIngest } from "../../src/modules/ingest/worker.ts";
-import { PgResearchService } from "../../src/modules/research/pg-service.ts";
-import { ResearchUnavailable } from "../../src/modules/research/service.ts";
+import { PgResearchService } from "../../src/modules/catalogue/pg-service.ts";
+import { ResearchUnavailable } from "../../src/modules/catalogue/query.ts";
 import { createTempDatabase, onDatabase, testConnection, type TempDatabase } from "./support.ts";
 
 const DATASET = resolve(import.meta.dirname, "../../../../data/synthetic/ipo-demo.json");
@@ -85,6 +85,8 @@ const oneRecordBatch = (gmpRupees: number): CollectedBatch => ({
 beforeEach(async () => {
   db = await createTempDatabase();
   await migrate(db.connection, defaultMigrationsDirectory());
+  // Migration 0004 withdraws the synthetic source; only a test may allow it again.
+  await admin("UPDATE ipostat.source SET storage_status = 'permitted', display_status = 'permitted' WHERE source_id = 'src_synthetic_demo'");
   loader = await makeLogin("ipostat_loader");
   reader = await makeLogin("ipostat_api");
 });
@@ -103,18 +105,22 @@ afterEach(async () => {
   await c.end();
 });
 
-describe("migration 0002", () => {
+describe("domain migrations", () => {
   it("creates the domain tables, seeded sources and a restrictive default for providers", async () => {
     const tables = await admin<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = 'ipostat' ORDER BY 1");
     expect(tables.rows.map((r) => r.tablename)).toEqual(
-      ["field_definition", "ingest_batch", "ipo", "ipo_provider_ref", "observation", "observation_confirmation", "provider_usage", "quarantine_record", "source", "sync_run"],
+      ["company", "company_alias", "document_file", "field_definition", "ingest_batch", "ingest_checkpoint", "ipo", "ipo_provider_ref", "observation", "observation_confirmation", "official_document", "provider_usage", "quarantine_record", "source", "sync_run"],
     );
     const sources = await admin<{ source_id: string; storage_status: string; display_status: string }>(
       "SELECT source_id, storage_status, display_status FROM ipostat.source ORDER BY 1",
     );
     expect(sources.rows).toEqual([
       { source_id: "src_apify_india_ipo_tracker", storage_status: "not_established", display_status: "not_established" },
+      { source_id: "src_bse", storage_status: "not_established", display_status: "not_established" },
       { source_id: "src_ipoguru", storage_status: "not_established", display_status: "not_established" },
+      { source_id: "src_nse", storage_status: "not_established", display_status: "not_established" },
+      { source_id: "src_official_documents", storage_status: "permitted", display_status: "permitted" },
+      { source_id: "src_sebi_filings", storage_status: "permitted", display_status: "permitted" },
       { source_id: "src_synthetic_demo", storage_status: "permitted", display_status: "permitted" },
     ]);
   });
@@ -274,7 +280,7 @@ describe("database-backed research reader", () => {
     const all = await svc.listIpos(base);
     expect(all.page.totalItems).toBe(11);
     expect(all.source.providerName).toContain("synthetic");
-    expect(all.source.fetchedAt).toBe(NOW.toISOString());
+    expect(Math.abs(Date.parse(all.source.fetchedAt) - Date.now())).toBeLessThan(60_000);
     expect(all.source.stale).toBe(false);
 
     const counts = (await svc.summary()).summary;
@@ -285,20 +291,13 @@ describe("database-backed research reader", () => {
     expect((await svc.listIpos({ ...base, search: "harbor" })).page.totalItems).toBe(1);
     expect((await svc.listIpos({ ...base, pageSize: 4, page: 3 })).page.items).toHaveLength(3);
 
-    const byGmp = (await svc.listIpos({ ...base, sort: "gmpPercent", hasGmp: true })).page.items.map((r) => r.name);
-    expect(byGmp[0]).toBe("Harbor Pay Demo Ltd");
-    expect(byGmp).not.toContain("Evergreen Agri Demo Ltd");
-
     const byName = Object.fromEntries(all.page.items.map((r) => [r.name, r]));
-    // A real zero premium is zero; an unavailable one is null, never zero.
-    expect(byName["Bluepeak Freight Demo Ltd"]!.gmp).toMatchObject({ premiumPaise: 0, percentage: "0" });
-    expect(byName["Evergreen Agri Demo Ltd"]!.gmp).toBeNull();
-    expect(byName["Cedar Micro Foods Demo Ltd"]!.gmp?.premiumPaise).toBe(-400);
     expect(byName["Jade Circuits Demo Ltd"]!.listing).toEqual({ listingPricePaise: 14950, listingGainPercent: "-5.38" });
-    expect(byName["Falcon Remedies Demo Ltd"]!.gmp).toBeNull();
+    // Grey market values may exist in old rows; the catalogue never exposes them.
+    expect(JSON.stringify(all)).not.toMatch(/gmp|premium/i);
 
     const detail = await svc.getIpo(byName["Aurora Loom Textiles Demo Ltd"]!.id);
-    expect(detail.record.gmpHistory).toEqual({ status: "available", value: [{ date: "2026-12-09", premiumPaise: 5800, percentage: "13.43" }] });
+    expect(JSON.stringify(detail)).not.toMatch(/gmp|premium/i);
     expect(detail.record.subscription).toMatchObject({ status: "available" });
     await expect(svc.getIpo("ipo_aaaaaaaaaaaaaaaaaaaa")).rejects.toThrow("IPO not found");
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -315,10 +314,11 @@ describe("database-backed research reader", () => {
     await expect(svc.summary()).rejects.toBeInstanceOf(ResearchUnavailable);
   });
 
-  it("flags stale data and keeps the observation time", async () => {
+  it("keeps serving stored records and says so when the source has not been checked lately", async () => {
     await runIngest(loader, synthetic(), options);
-    const later = new Date(NOW.getTime() + 40 * 3_600_000);
-    const svc = new PgResearchService(reader, { staleAfterHours: 36, now: () => later });
-    expect((await svc.summary()).source).toMatchObject({ stale: true, fetchedAt: NOW.toISOString() });
+    const svc = new PgResearchService(reader, { staleAfterHours: 36, now: () => new Date(Date.now() + 40 * 3_600_000) });
+    const { summary, source } = await svc.summary();
+    expect(summary.total).toBe(11);
+    expect(source.stale).toBe(true);
   });
 });

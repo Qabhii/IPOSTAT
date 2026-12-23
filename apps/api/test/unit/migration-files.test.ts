@@ -39,7 +39,7 @@ async function put(name: string, sql: string) {
 describe("loadMigrations", () => {
   it("loads the repository migrations", async () => {
     const files = await loadMigrations(defaultMigrationsDirectory());
-    expect(files.map((f) => f.fileName)).toEqual(["0001_foundation.sql", "0002_research_domain.sql", "0003_source_isolation.sql"]);
+    expect(files.map((f) => f.fileName)).toEqual(["0001_foundation.sql", "0002_research_domain.sql", "0003_source_isolation.sql", "0004_official_sources.sql"]);
     expect(files[0]?.checksum).toMatch(/^[0-9a-f]{64}$/);
   });
 

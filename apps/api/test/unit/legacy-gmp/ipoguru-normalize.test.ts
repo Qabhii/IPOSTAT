@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { toDecimalText, toPaise } from "../../src/modules/research/decimal.ts";
+import { toDecimalText, toPaise } from "../../../src/modules/ingest/decimal.ts";
 import {
   INTERNAL_IPO_ID,
   InvalidProviderResponse,
@@ -13,10 +13,10 @@ import {
   parseDetail,
   parseGmpHistory,
   parseSubscription,
-} from "../../src/modules/providers/ipoguru/normalize.ts";
+} from "../../../src/modules/legacy-gmp/ipoguru/normalize.ts";
 
 function fixture(name: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(new URL(`../fixtures/ipoguru/${name}.json`, import.meta.url), "utf8")) as Record<
+  return JSON.parse(readFileSync(new URL(`../../fixtures/ipoguru/${name}.json`, import.meta.url), "utf8")) as Record<
     string,
     unknown
   >;

@@ -28,6 +28,9 @@ export interface CollectedObservation {
   text?: string;
   /** When the source says the value was observed (UTC ISO-8601). */
   observedAt?: string | null;
+  /** The document or page this value was read from, and where in it. */
+  sourceUrl?: string;
+  sourceLocator?: string;
 }
 
 export interface CollectedIpo {
@@ -50,6 +53,8 @@ export interface CollectedBatch {
   collectedAt: Date;
   records: CollectedIpo[];
   quarantined: QuarantinedRecord[];
+  /** Other spellings of an issuer found in the source material. */
+  aliases?: Array<{ name: string; company: string }>;
   /** Billing reported by the provider for this collection, if any. */
   chargedUsd?: number | null;
   providerRunId?: string | null;

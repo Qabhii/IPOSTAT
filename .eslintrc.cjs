@@ -77,6 +77,15 @@ module.exports = {
       },
     },
     {
+      // Phase 01: grey market premium code is decommissioned. It is kept
+      // compiling and tested in isolation; no running code may reach it.
+      files: ["apps/api/src/**/*.ts"],
+      excludedFiles: ["apps/api/src/modules/legacy-gmp/**"],
+      rules: {
+        "no-restricted-imports": ["error", { patterns: [{ group: ["**/legacy-gmp/**"], message: "The GMP module is decommissioned." }] }],
+      },
+    },
+    {
       // No synthetic data on any runtime path (owner real-data directive,
       // 2026-11-23). The invented Stage 1 fixtures are reachable only via
       // "@ipo-stat/contracts/testing", and only test files may import it.

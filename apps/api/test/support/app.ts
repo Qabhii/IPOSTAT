@@ -8,7 +8,7 @@ import pg from "pg";
 import { buildApp, type AppHandle } from "../../src/app.ts";
 import { ServiceAuthenticator } from "../../src/http/service-auth.ts";
 import { pgClientConfig } from "../../src/db/connection.ts";
-import { ResearchService } from "../../src/modules/research/service.ts";
+import { ResearchUnavailable, type ResearchReader } from "../../src/modules/catalogue/query.ts";
 
 /** A fresh synthetic token per call; never a real credential. */
 export function syntheticToken(): string {
@@ -50,6 +50,11 @@ export class LogCapture {
   }
 }
 
+const empty = async (): Promise<never> => {
+  throw new ResearchUnavailable("not-configured");
+};
+const emptyReader: ResearchReader = { listIpos: empty, summary: empty, getIpo: empty, listFilings: empty };
+
 export interface TestApp extends AppHandle {
   token: string;
   logs: LogCapture;
@@ -57,7 +62,7 @@ export interface TestApp extends AppHandle {
 }
 
 export function createTestApp(
-  options: { pool?: pg.Pool; logLevel?: string; research?: ResearchService } = {},
+  options: { pool?: pg.Pool; logLevel?: string; research?: ResearchReader } = {},
 ): TestApp {
   const token = syntheticToken();
   const logs = new LogCapture();
@@ -67,8 +72,8 @@ export function createTestApp(
     authenticator: new ServiceAuthenticator(token),
     logLevel: options.logLevel ?? "info",
     requestTimeoutMs: 5_000,
-    // No provider unless a test supplies one: research routes answer 503.
-    research: options.research ?? new ResearchService(null, { freshSeconds: 600, maxStaleSeconds: 3_600 }),
+    // No data unless a test supplies a reader: research routes answer 503.
+    research: options.research ?? emptyReader,
     logStream: logs,
   });
   return { ...handle, token, logs, pool };

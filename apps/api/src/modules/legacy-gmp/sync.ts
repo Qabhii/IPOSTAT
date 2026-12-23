@@ -23,7 +23,7 @@
  * database milestone (blocked on O-3 and storage rights); this stage keeps
  * the shared cache warm and records lifecycle transitions in the log.
  */
-import { ProviderError } from "../providers/ipoguru/client.ts";
+import { ProviderError } from "./ipoguru/client.ts";
 import type { IpoRecord, IpoStatus } from "./domain.ts";
 import type { ResearchService } from "./service.ts";
 

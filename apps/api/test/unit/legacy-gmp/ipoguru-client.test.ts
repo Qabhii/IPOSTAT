@@ -4,12 +4,12 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { IpoGuruClient, ProviderError, nextIstMidnight } from "../../src/modules/providers/ipoguru/client.ts";
+import { IpoGuruClient, ProviderError, nextIstMidnight } from "../../../src/modules/legacy-gmp/ipoguru/client.ts";
 
 const KEY = "test-key-not-real-0123456789abcdef";
 
 function fixture(name: string): string {
-  return readFileSync(new URL(`../fixtures/ipoguru/${name}.json`, import.meta.url), "utf8");
+  return readFileSync(new URL(`../../fixtures/ipoguru/${name}.json`, import.meta.url), "utf8");
 }
 
 interface Call {

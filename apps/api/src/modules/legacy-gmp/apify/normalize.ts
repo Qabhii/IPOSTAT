@@ -12,7 +12,7 @@
  *   - a field the actor did not include is not stored; null is "unavailable"
  *     only for GMP, elsewhere it is simply not stored.
  */
-import { toDecimalText, toPaise } from "../../research/decimal.ts";
+import { toDecimalText, toPaise } from "../../ingest/decimal.ts";
 import type { CollectedIpo, CollectedObservation, QuarantinedRecord } from "../../ingest/types.ts";
 import { istDate } from "../../ingest/time.ts";
 

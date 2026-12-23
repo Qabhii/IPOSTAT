@@ -20,7 +20,7 @@ import {
   type CollectedObservation,
   type CollectionProvider,
 } from "../../ingest/types.ts";
-import type { IpoRecord } from "../../research/domain.ts";
+import type { IpoRecord } from "../domain.ts";
 import { ProviderError, type IpoGuruClient } from "./client.ts";
 import { InvalidProviderResponse, parseCatalogue } from "./normalize.ts";
 

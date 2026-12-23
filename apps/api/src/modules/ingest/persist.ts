@@ -10,10 +10,11 @@
  *   - change detection: an unchanged value adds a confirmation row, a changed
  *     one adds the next revision; observations are never updated or deleted
  *     (the database enforces this with triggers);
- *   - identity: the same issue from two providers maps to one canonical IPO.
+ *   - identity: the same issue from two sources maps to one canonical IPO (identity.ts).
  */
 import { createHash } from "node:crypto";
 import type pg from "pg";
+import { canonicalIpoId, recordAlias, resolveCompany } from "./identity.ts";
 import { istDate } from "./time.ts";
 import type { CollectedBatch, CollectedIpo, CollectedObservation } from "./types.ts";
 
@@ -31,38 +32,6 @@ export interface PersistResult {
   observationsWritten: number;
   observationsUnchanged: number;
   recordsQuarantined: number;
-}
-
-const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
-
-/** Name used to recognise the same issue across providers. */
-export function nameKey(name: string): string {
-  return name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/\b(ipo|limited|ltd|pvt|private|public)\b/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-}
-
-/** Deterministic canonical id: the same board and normalized name always give the same id. */
-export function canonicalIpoId(board: string, key: string): string {
-  const digest = createHash("sha256").update(`ipo\0${board}\0${key}`).digest();
-  let bits = 0;
-  let value = 0;
-  let out = "";
-  for (const byte of digest) {
-    value = (value << 8) | byte;
-    bits += 8;
-    while (bits >= 5 && out.length < 20) {
-      out += ALPHABET[(value >>> (bits - 5)) & 31];
-      bits -= 5;
-    }
-    if (out.length >= 20) break;
-  }
-  return `ipo_${out}`;
 }
 
 function canonicalNumber(text: string): string {
@@ -102,21 +71,23 @@ export function batchKeyOf(batch: CollectedBatch): string {
         .map((o) => [o.fieldId, o.dimensionKey ?? "", o.seriesKey ?? "", o.state, o.int ?? null, o.num ?? null, o.date ?? null, o.text ?? null]),
     }));
   const quarantined = batch.quarantined.map((q) => [q.providerRef, q.issues]);
-  return createHash("sha256").update(JSON.stringify({ s: batch.sourceId, day: istDate(batch.collectedAt), records, quarantined })).digest("hex");
+  return createHash("sha256").update(JSON.stringify({ s: batch.sourceId, day: istDate(batch.collectedAt), records, quarantined, ...(batch.aliases?.length ? { aliases: batch.aliases } : {}) })).digest("hex");
 }
 
 async function resolveIpo(client: pg.PoolClient, sourceId: string, rec: CollectedIpo, batchId: number): Promise<string> {
+  const company = await resolveCompany(client, rec.name);
   const mapped = await client.query<{ ipo_id: string }>(
     "SELECT ipo_id FROM ipostat.ipo_provider_ref WHERE source_id = $1 AND provider_ref = $2",
     [sourceId, rec.providerRef],
   );
   if (mapped.rows[0]) return mapped.rows[0].ipo_id;
-  const key = nameKey(rec.name);
-  const ipoId = canonicalIpoId(rec.board, key);
+  const ipoId = canonicalIpoId(rec.board, company.key);
   await client.query(
-    "INSERT INTO ipostat.ipo (ipo_id, board, display_name, name_key) VALUES ($1, $2, $3, $4) ON CONFLICT (ipo_id) DO NOTHING",
-    [ipoId, rec.board, rec.name, key],
+    "INSERT INTO ipostat.ipo (ipo_id, board, display_name, name_key, company_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (ipo_id) DO NOTHING",
+    [ipoId, rec.board, rec.name, company.key, company.companyId],
   );
+  // Rows written before migration 0004 have no issuer yet.
+  await client.query("UPDATE ipostat.ipo SET company_id = $2 WHERE ipo_id = $1 AND company_id IS NULL", [ipoId, company.companyId]);
   await client.query(
     "INSERT INTO ipostat.ipo_provider_ref (source_id, provider_ref, ipo_id, first_batch_id) VALUES ($1, $2, $3, $4) ON CONFLICT (source_id, provider_ref) DO NOTHING",
     [sourceId, rec.providerRef, ipoId, batchId],
@@ -156,6 +127,8 @@ export async function persistBatch(pool: pg.Pool, syncRunId: number, batch: Coll
     );
     const batchId = Number(inserted.rows[0]!.batch_id);
 
+    for (const a of batch.aliases ?? []) await recordAlias(client, a.name, a.company);
+
     let written = 0;
     let unchanged = 0;
     for (const rec of batch.records) {
@@ -193,10 +166,11 @@ export async function persistBatch(pool: pg.Pool, syncRunId: number, batch: Coll
           continue;
         }
         const row = await client.query<{ observation_id: string }>(
-          "INSERT INTO ipostat.observation (ipo_id, field_id, dimension_key, series_key, source_id, revision_no, state, value_int, value_num, value_date, value_text, observed_at, batch_id, value_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING observation_id",
+          "INSERT INTO ipostat.observation (ipo_id, field_id, dimension_key, series_key, source_id, revision_no, state, value_int, value_num, value_date, value_text, observed_at, batch_id, value_hash, source_url, source_locator) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING observation_id",
           [
             ipoId, o.fieldId, dim, series, batch.sourceId, (prior?.revisionNo ?? 0) + 1, o.state,
             o.int ?? null, o.num ?? null, o.date ?? null, o.text ?? null, o.observedAt ?? null, batchId, hash,
+            o.sourceUrl ?? null, o.sourceLocator ?? null,
           ],
         );
         latest.set(obsKey(o.fieldId, dim, series), { observationId: Number(row.rows[0]!.observation_id), revisionNo: (prior?.revisionNo ?? 0) + 1, hash });

@@ -5,7 +5,7 @@
  * and `/ipos/{slug}/subscription`, the last three only when an IPO's detail
  * page is requested.
  */
-import type { ResearchSource } from "../../research/service.ts";
+import type { ResearchSource } from "../service.ts";
 import { IPOGURU_HOME, ProviderError, type IpoGuruClient } from "./client.ts";
 import {
   InvalidProviderResponse,
