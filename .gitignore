@@ -33,6 +33,11 @@ playwright/.cache/
 /credentials/
 /dumps/
 /backups/
+
+# Collected data, transcribed facts and third-party documents
+/data/official-import/
+/storage/
+
 *.pem
 *.key
 *.p12

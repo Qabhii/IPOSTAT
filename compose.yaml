@@ -1,18 +1,18 @@
 # Local PostgreSQL 17 for IPO STAT development and integration tests
 # (Approval A06, Option A). Local development only; not a deployment.
 #
-#   docker compose --env-file .env.local up -d
+#   scripts/db.sh up        (creates the application database if missing, then migrates)
 #
 # - Bound to 127.0.0.1 only: never reachable from other machines.
 # - No default password: POSTGRES_PASSWORD must be set in the untracked
 #   .env.local, or startup fails.
 # - Image pinned by digest. postgres:17.11 (Debian), published 2026-11-06;
 #   17.12 was published on the day this file was written and was skipped.
-# - Synthetic data only. btree_gist ships with the image's contrib modules
+# - Holds the application database (ipostat_v2), the pre-Phase-01 database
+#   (ipostat) and temporary test databases. Data lives in the named volume
+#   below: removing or recreating the container keeps it. Never run
+#   "down --volumes". btree_gist ships with the image's contrib modules
 #   but is not enabled: no 2A.1 migration needs it.
-#
-# Not validated on this machine: no Docker-compatible runtime was installed
-# when this file was written (see the 2A.1 report).
 
 name: ipostat
 
@@ -22,7 +22,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-ipostat_dev}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.local}
-      POSTGRES_DB: ${POSTGRES_DB:-ipostat}
+      POSTGRES_DB: ${POSTGRES_DB:-ipostat_v2}
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
@@ -33,7 +33,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    restart: "no"
+    restart: unless-stopped
 
 volumes:
   ipostat-pg17-data:
+    # Fixed name: it does not depend on the project or folder name.
+    name: ipostat_ipostat-pg17-data
