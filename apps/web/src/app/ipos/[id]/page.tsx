@@ -48,10 +48,10 @@ function SummaryBand({ ipo }: { ipo: ResearchIpoDetail | null }) {
               ) : null}
             </div>
             <div className="mt-8 grid gap-6 rounded-lg border border-ink-800 bg-ink-900 p-5 sm:grid-cols-2 lg:grid-cols-4">
-              <MetricStat tone="dark" label="Price band" value={formatPriceBand(ipo.priceBand) ?? "Not announced"} />
-              <MetricStat tone="dark" label="Lot size" value={ipo.lotSize === null ? "Not announced" : `${ipo.lotSize.toLocaleString("en-IN")} shares`} />
-              <MetricStat tone="dark" label={ipo.dateBasis.open === "confirmed" ? "Opened" : "Opens"} value={formatDate(ipo.openDate) ?? "Not announced"} />
-              <MetricStat tone="dark" label={ipo.dateBasis.close === "confirmed" ? "Closed" : "Closes"} value={formatDate(ipo.closeDate) ?? "Not announced"} />
+              <MetricStat tone="dark" label="Price band" value={formatPriceBand(ipo.priceBand) ?? "Not available"} />
+              <MetricStat tone="dark" label="Lot size" value={ipo.lotSize === null ? "Not available" : `${ipo.lotSize.toLocaleString("en-IN")} shares`} />
+              <MetricStat tone="dark" label={ipo.dateBasis.open === "confirmed" ? "Opened" : "Opens"} value={formatDate(ipo.openDate) ?? "Not available"} />
+              <MetricStat tone="dark" label={ipo.dateBasis.close === "confirmed" ? "Closed" : "Closes"} value={formatDate(ipo.closeDate) ?? "Not available"} />
             </div>
           </>
         ) : null}

@@ -38,10 +38,10 @@ type Row = { label: string; render: (ipo: ResearchIpoDetail) => React.ReactNode 
 const ROWS: Row[] = [
   { label: "Category", render: (i) => (i.board === "sme" ? "SME" : "Mainboard") },
   { label: "Status", render: (i) => STATUS_LABELS[i.status] },
-  { label: "Open – close", render: (i) => (i.openDate && i.closeDate ? `${formatDate(i.openDate)} – ${formatDate(i.closeDate)}` : <MissingValue label="Not announced" />) },
-  { label: "Price band", render: (i) => formatPriceBand(i.priceBand) ?? <MissingValue label="Not announced" /> },
+  { label: "Open – close", render: (i) => (i.openDate && i.closeDate ? `${formatDate(i.openDate)} – ${formatDate(i.closeDate)}` : <MissingValue label="Not available" />) },
+  { label: "Price band", render: (i) => formatPriceBand(i.priceBand) ?? <MissingValue label="Not available" /> },
   { label: "Issue price", render: (i) => (i.issuePricePaise === null ? <MissingValue label="Not fixed yet" /> : formatRupees(i.issuePricePaise)) },
-  { label: "Lot size", render: (i) => (i.lotSize === null ? <MissingValue label="Not announced" /> : `${i.lotSize.toLocaleString("en-IN")} shares`) },
+  { label: "Lot size", render: (i) => (i.lotSize === null ? <MissingValue label="Not available" /> : `${i.lotSize.toLocaleString("en-IN")} shares`) },
   {
     label: "Minimum investment",
     render: (i) => {

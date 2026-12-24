@@ -18,9 +18,9 @@ export function IssueFacts({ ipo }: { ipo: ResearchIpoDetail }) {
   const outlay = minimumOutlay(ipo);
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
-      <Fact label="Price band" value={formatPriceBand(ipo.priceBand)} missing="Not announced" />
+      <Fact label="Price band" value={formatPriceBand(ipo.priceBand)} missing="Not available" />
       <Fact label="Issue price" value={ipo.issuePricePaise === null ? null : formatRupees(ipo.issuePricePaise)} missing="Not fixed yet" />
-      <Fact label="Lot size" value={ipo.lotSize === null ? null : `${ipo.lotSize.toLocaleString("en-IN")} shares`} missing="Not announced" />
+      <Fact label="Lot size" value={ipo.lotSize === null ? null : `${ipo.lotSize.toLocaleString("en-IN")} shares`} missing="Not available" />
       <Fact
         label="Minimum investment"
         value={outlay === null ? null : formatRupees(outlay.paise)}
@@ -48,7 +48,7 @@ export function IssueTimeline({ ipo }: { ipo: ResearchIpoDetail }) {
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
       {rows.map(([label, date, basis]) => (
-        <Fact key={label} label={label} value={formatDate(date)} missing="Not announced" note={basisNote(basis)} />
+        <Fact key={label} label={label} value={formatDate(date)} missing="Not available" note={basisNote(basis)} />
       ))}
     </dl>
   );

@@ -73,7 +73,7 @@ describe("IpoExplorerPage with research data", () => {
     expect(within(alphaRow).getByText("Not fixed yet")).toBeInTheDocument();
     const betaRow = within(table).getByRole("link", { name: "Fixture Beta Test Ltd" }).closest("tr")!;
     // Missing terms are marked, not zeroed.
-    expect(within(betaRow).getAllByText("Not announced").length).toBeGreaterThanOrEqual(3);
+    expect(within(betaRow).getAllByText("Not available").length).toBeGreaterThanOrEqual(3);
     expect(betaRow).not.toHaveTextContent("₹0");
   });
 

@@ -83,10 +83,10 @@ export function ResearchPreview({ preview }: { preview: PreviewState }) {
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-x-6 gap-y-4 rounded-lg border border-ink-800 bg-ink-950/40 p-4 sm:flex sm:flex-wrap sm:justify-between">
-        <MetricStat tone="dark" label="Price band" value={<span className="whitespace-nowrap">{formatPriceBand(ipo.priceBand) ?? "Not announced"}</span>} />
-        <MetricStat tone="dark" label="Lot size" value={<span className="whitespace-nowrap">{ipo.lotSize === null ? "Not announced" : `${ipo.lotSize} shares`}</span>} />
-        <MetricStat tone="dark" label="Opens" value={<span className="whitespace-nowrap">{formatDate(ipo.openDate) ?? "Not announced"}</span>} />
-        <MetricStat tone="dark" label="Closes" value={<span className="whitespace-nowrap">{formatDate(ipo.closeDate) ?? "Not announced"}</span>} />
+        <MetricStat tone="dark" label="Price band" value={<span className="whitespace-nowrap">{formatPriceBand(ipo.priceBand) ?? "Not available"}</span>} />
+        <MetricStat tone="dark" label="Lot size" value={<span className="whitespace-nowrap">{ipo.lotSize === null ? "Not available" : `${ipo.lotSize} shares`}</span>} />
+        <MetricStat tone="dark" label="Opens" value={<span className="whitespace-nowrap">{formatDate(ipo.openDate) ?? "Not available"}</span>} />
+        <MetricStat tone="dark" label="Closes" value={<span className="whitespace-nowrap">{formatDate(ipo.closeDate) ?? "Not available"}</span>} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

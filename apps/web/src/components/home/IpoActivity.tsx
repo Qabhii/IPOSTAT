@@ -21,7 +21,7 @@ const ipoColumn: Column = {
         {ipo.name}
       </Link>
       <span className="text-xs text-ink-600">
-        {ipo.board === "sme" ? "SME" : "Mainboard"} · {formatPriceBand(ipo.priceBand) ?? "Price band not announced"}
+        {ipo.board === "sme" ? "SME" : "Mainboard"} · {formatPriceBand(ipo.priceBand) ?? "Price band not available"}
       </span>
     </span>
   ),
@@ -58,8 +58,8 @@ const PANELS: Panel[] = [
     empty: "No upcoming IPO announced.",
     columns: [
       ipoColumn,
-      { key: "opens", header: "Opens", render: (i) => formatDate(i.openDate) ?? <MissingValue label="Not announced" /> },
-      { key: "closes", header: "Closes", align: "right", render: (i) => formatDate(i.closeDate) ?? <MissingValue label="Not announced" /> },
+      { key: "opens", header: "Opens", render: (i) => formatDate(i.openDate) ?? <MissingValue label="Not available" /> },
+      { key: "closes", header: "Closes", align: "right", render: (i) => formatDate(i.closeDate) ?? <MissingValue label="Not available" /> },
     ],
   },
   {

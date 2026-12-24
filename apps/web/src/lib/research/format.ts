@@ -91,7 +91,9 @@ export function formatTimes(value: string): string {
 }
 
 export function formatCrore(value: string): string {
-  return `₹${value} Cr`;
+  // Group the whole part in the Indian style; the decimals stay as published.
+  const [whole = "", decimals] = value.split(".");
+  return `₹${BigInt(whole).toLocaleString("en-IN")}${decimals ? `.${decimals}` : ""} Cr`;
 }
 
 export function formatDate(value: string | null): string | null {

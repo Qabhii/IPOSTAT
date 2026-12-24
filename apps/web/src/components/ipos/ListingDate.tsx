@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/research/format";
 /** Listing date, marked "expected" until a published result confirms it. */
 export function ListingDate({ ipo }: { ipo: ResearchIpo }) {
   const date = formatDate(ipo.listingDate);
-  if (!date) return ipo.listingConfirmed ? <span>Listed</span> : <MissingValue label="Not announced" />;
+  if (!date) return ipo.listingConfirmed ? <span>Listed</span> : <MissingValue label="Not available" />;
   return (
     <span className="whitespace-nowrap">
       {date}

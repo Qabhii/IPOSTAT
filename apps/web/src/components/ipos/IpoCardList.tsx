@@ -36,10 +36,10 @@ export function IpoCardList({ rows, emptyMessage }: { rows: ResearchIpo[]; empty
           </div>
           <dl className="space-y-1.5">
             <Row label="Dates">
-              {ipo.openDate && ipo.closeDate ? `${formatDate(ipo.openDate)} – ${formatDate(ipo.closeDate)}` : <MissingValue label="Not announced" />}
+              {ipo.openDate && ipo.closeDate ? `${formatDate(ipo.openDate)} – ${formatDate(ipo.closeDate)}` : <MissingValue label="Not available" />}
             </Row>
-            <Row label="Price band">{formatPriceBand(ipo.priceBand) ?? <MissingValue label="Not announced" />}</Row>
-            <Row label="Lot size">{ipo.lotSize === null ? <MissingValue label="Not announced" /> : `${ipo.lotSize.toLocaleString("en-IN")} shares`}</Row>
+            <Row label="Price band">{formatPriceBand(ipo.priceBand) ?? <MissingValue label="Not available" />}</Row>
+            <Row label="Lot size">{ipo.lotSize === null ? <MissingValue label="Not available" /> : `${ipo.lotSize.toLocaleString("en-IN")} shares`}</Row>
             <Row label="Issue size">{ipo.issueSizeCrore === null ? <MissingValue /> : formatCrore(ipo.issueSizeCrore)}</Row>
             <Row label="Issue price">{ipo.issuePricePaise === null ? <MissingValue label="Not fixed yet" /> : formatRupees(ipo.issuePricePaise)}</Row>
             <Row label="Listing">

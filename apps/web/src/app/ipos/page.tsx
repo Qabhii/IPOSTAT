@@ -103,23 +103,23 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
                       {
                         key: "openDate",
                         header: <SortableHeader query={query} field="openDate" label="Open" />,
-                        render: (ipo) => cellOrMissing(formatDate(ipo.openDate), "Not announced"),
+                        render: (ipo) => cellOrMissing(formatDate(ipo.openDate), "Not available"),
                       },
                       {
                         key: "closeDate",
                         header: <SortableHeader query={query} field="closeDate" label="Close" />,
-                        render: (ipo) => cellOrMissing(formatDate(ipo.closeDate), "Not announced"),
+                        render: (ipo) => cellOrMissing(formatDate(ipo.closeDate), "Not available"),
                       },
                       {
                         key: "priceBand",
                         header: "Price band",
-                        render: (ipo) => cellOrMissing(formatPriceBand(ipo.priceBand), "Not announced"),
+                        render: (ipo) => cellOrMissing(formatPriceBand(ipo.priceBand), "Not available"),
                       },
                       {
                         key: "lotSize",
                         header: "Lot size",
                         render: (ipo) =>
-                          cellOrMissing(ipo.lotSize === null ? null : `${ipo.lotSize.toLocaleString("en-IN")} shares`, "Not announced"),
+                          cellOrMissing(ipo.lotSize === null ? null : `${ipo.lotSize.toLocaleString("en-IN")} shares`, "Not available"),
                       },
                       {
                         key: "issueSize",

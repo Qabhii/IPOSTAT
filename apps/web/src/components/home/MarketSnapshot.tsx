@@ -162,8 +162,8 @@ export async function MarketSnapshot() {
                 rowKey={(r) => r.id}
                 columns={[
                   { key: "ipo", header: "IPO", render: nameCell },
-                  { key: "opens", header: "Opens", render: (r) => (r.openDate ? formatDate(r.openDate) : <MissingValue label="Not announced" />) },
-                  { key: "band", header: "Price band", align: "right", render: (r) => formatPriceBand(r.priceBand) ?? <MissingValue label="Not announced" /> },
+                  { key: "opens", header: "Opens", render: (r) => (r.openDate ? formatDate(r.openDate) : <MissingValue label="Not available" />) },
+                  { key: "band", header: "Price band", align: "right", render: (r) => formatPriceBand(r.priceBand) ?? <MissingValue label="Not available" /> },
                 ]}
               />
             )}
