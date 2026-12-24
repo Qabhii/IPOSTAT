@@ -232,6 +232,19 @@ Recorded by: Claude, on explicit owner instruction
 3. **Research backend — BLOCKED on privilege decision O-3; not started.** The API connects with the single `DATABASE_URL` role, which is the compose superuser. A runtime read path needs the least-privilege roles and grants in Amendment B (PROPOSED, pending), which A07 excludes ("granting new database privileges"). With no licensed source (item 2) there is also no real record to store. Domain migrations were not written, so the pending Revision 4 / Amendment B design is not pre-empted.
 4. **Frontend real-data integration — BLOCKED by items 2 and 3.** Only the widget (item 1) shows real data. The site-wide "synthetic" statements were narrowed to IPO STAT's own figures so they stay true while the third-party panel is enabled.
 
+### Approval A10 — Phase 01, architecture restructuring and real data foundation (2026-12-24, owner instruction)
+
+Authorized for local development: retire grey market data from the product; a separate `ipostat_v2` database on a named volume; free, permitted official sources only; discovery and linking of DRHP, RHP and prospectus filings; manual import of cited facts; minimal website changes; local commits. Not authorized: paid or billable calls, bypassing access controls, push, deployment, deleting the old database or volume, and everything in Phase 02 and later.
+
+Engineering decisions made under it, open to owner revision:
+
+1. NSE and BSE are not collected, because their terms prohibit it or require written consent. SEBI list pages are collected once a day as links and filing details. Offer document copies are not stored.
+2. The SEBI paging request answered "Unauthorized Request Blocked" and is not used. Five such requests had already been sent in one loop before the first reply was read.
+3. Migration `0004_official_sources.sql` marks `src_sebi_filings` and `src_official_documents` as permitted, on the basis of this instruction and SEBI's linking policy, for local development only. SEBI's permission to reproduce material is still needed before launch.
+4. The IPO Guru and Apify adapters stay in `modules/legacy-gmp`, unreachable from the API and the ingestion command.
+
+Status, sources, gaps and commands: `docs/PHASE_01_TRACKER.md`. Independent review: not done.
+
 ## Stage 0 consistency review
 
 Historical record of the Stage 0 baseline as Codex reviewed it on 2026-11-11, before Approval A01 opened Stage 1 for the frontend UI-shell scope. Preserved unedited below; current status is tracked in the banner at the top of this file and in `TASKS.md`, not here.

@@ -186,3 +186,7 @@ The original request here asked the owner to approve or revise the document base
 ## Still outstanding
 
 D01 (full initial scope and ordering beyond the Stage 1 UI-shell work), D04 (local database/cache/job runtime — must be resolved before S2-04), and D05–D11 (source licensing, methodology, identity/session implementation, notifications, capacity workload, data governance, NBFC) remain **PROPOSED and unapproved**. No backend package installation, external service initialization, real user data, or deployment is authorized by Approval A01.
+
+### A10 — Phase 01 real data foundation (Approval A10, 2026-12-24)
+
+Status: **PARTIAL, about 90%**. Checkpoints 1.1, 1.2, 1.3, 1.6 and 1.7 are verified by the developer; 1.4 (IPO data) and 1.5 (documents) are partial and need owner action on exchange data and older filings. Independent review: not done. Details: `docs/PHASE_01_TRACKER.md`.
