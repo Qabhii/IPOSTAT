@@ -187,6 +187,32 @@ The original request here asked the owner to approve or revise the document base
 
 D01 (full initial scope and ordering beyond the Stage 1 UI-shell work), D04 (local database/cache/job runtime — must be resolved before S2-04), and D05–D11 (source licensing, methodology, identity/session implementation, notifications, capacity workload, data governance, NBFC) remain **PROPOSED and unapproved**. No backend package installation, external service initialization, real user data, or deployment is authorized by Approval A01.
 
+### A08 — research persistence and ingestion (Approval A08, 2026-12-09)
+
+Local development only; see `DECISIONS.md` A08. Awaiting independent review.
+
+| ID | Owner | Status | Scope |
+|---|---|---|---|
+| A08-01 | Claude | Implemented, awaiting independent review | Migration 0002 (11 tables, rights gate, append-only history, `ipostat_read` views, roles), provisioning CLI |
+| A08-02 | Claude | Implemented, awaiting independent review | Apify adapter (capped async run, no auto-retry of uncertain billable calls), unit-tested with mocked fetch only |
+| A08-03 | Claude | Implemented, awaiting independent review | Ingestion worker: daily slot guard, budget reservation, change detection, synthetic source |
+| A08-04 | Claude | Implemented, awaiting independent review | `PgResearchService`, `RESEARCH_STORE=postgres`; web source attribution now comes from the response |
+| A08-05 | Owner | Open | Establish provider permission before any live data is stored or shown; rotate the pasted Apify token |
+
+Runbook: `pnpm db:migrate`; `pnpm --filter @ipo-stat/api db:provision-roles` (needs API_DB_PASSWORD, LOADER_DB_PASSWORD); `pnpm --filter @ipo-stat/api ingest --source synthetic`; `pnpm dev:api` with `RESEARCH_STORE=postgres`; web: `IPOSTAT_API_URL=http://127.0.0.1:4100 IPOSTAT_API_TOKEN="$SVC_WEB_TOKEN" pnpm dev`.
+
+### A09 — real-data integration path (Approval A09, 2026-12-09)
+
+| ID | Owner | Status | Scope |
+|---|---|---|---|
+| A09-01 | Claude | Implemented, awaiting independent review | IPO Guru collector in the PostgreSQL pipeline; `--source synthetic\|apify\|ipoguru` |
+| A09-02 | Claude | Implemented, awaiting independent review | Migration 0003 source isolation; cost recorded before persistence; refusals keep the slot free |
+| A09-03 | Claude | Implemented, awaiting independent review | Daily scheduler (`ingest:daemon`), restart recovery, default Apify cap $0.125 |
+| A09-04 | Claude | Implemented, awaiting independent review | IPO Guru widget hidden by default; GMP/Explorer source attribution from the stored source |
+| A09-05 | Owner | OPEN — blocks live data | (1) Written storage + display permission from each provider (InvestorGain via the Apify actor; IPO Guru) and record it on the `ipostat.source` row; (2) add `IPOGURU_API_KEY` and/or `APIFY_API_TOKEN` (rotated) to `.env.local`; (3) set `PROVIDER_MONTHLY_BUDGET_USD` (>= 0.125 for Apify) and `SYNC_ENABLED=true` |
+
+Activation SQL (owner, after permission exists; replace the reference text): `UPDATE ipostat.source SET storage_status='permitted', display_status='permitted', permission_ref='<where the permission is recorded>' WHERE source_id='src_ipoguru';` (use `src_apify_india_ipo_tracker` for the Apify source). Run as the owner/admin login, not the loader.
+
 ### A10 — Phase 01 real data foundation (Approval A10, 2026-12-24)
 
 Status: **PARTIAL, about 90%**. Checkpoints 1.1, 1.2, 1.3, 1.6 and 1.7 are verified by the developer; 1.4 (IPO data) and 1.5 (documents) are partial and need owner action on exchange data and older filings. Independent review: not done. Details: `docs/PHASE_01_TRACKER.md`.

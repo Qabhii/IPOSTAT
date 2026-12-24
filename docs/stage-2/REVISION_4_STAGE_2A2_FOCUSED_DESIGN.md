@@ -42,6 +42,15 @@ Amendments:
 
 All owner decisions remain PENDING.
 
+**Amendment B (2026-11-21, PROPOSED): database privilege model.** It closes four gaps found before independent review, and changes nothing else:
+
+1. the execution context of the rights check `readable()` (3.3, 4.9);
+2. `SECURITY DEFINER` ownership and hardening (3.3);
+3. runtime-role and credential provisioning (3.3);
+4. the missing `dataset_clock` definition (4.2).
+
+Tests A2-I-02, A2-I-03 and A2-R-10 are restated, A2-I-10 to A2-I-12 are added, and O-3 is restated. All decisions remain PENDING.
+
 ## 1. Proposed Stage 2A.2-F scope
 
 The minimum IPO backend that can serve everything the current frontend displays, from PostgreSQL, using **synthetic data only**.
@@ -146,10 +155,43 @@ The existing boundary tests are extended so that `research-domain` cannot import
 ### 3.3 Authorization (centralized)
 
 - **HTTP.** The existing `onRequest` service-auth hook applies unchanged. Every research route is authenticated (`svc-web`); there is no `public` opt-out. Only `GET` routes are registered. The existing `Origin` rejection, body limit, query bounds and problem+json remain.
-- **Database: three roles proposed.** Creating roles is a cluster-level change and is listed as owner decision O-3.
-  - `ipostat_api`: `LOGIN`, `SELECT` only on the `ipostat_read` views. No access to base tables, functions with side effects, or `ipostat_meta`.
-  - `ipostat_loader`: `LOGIN`, `EXECUTE` only on `ipostat.record_batch(jsonb)` and on the read-only lookup functions it needs. No table privileges.
-  - Migration owner: the existing migration session role; it owns all objects. R2 is unchanged for migrations.
+- **Database roles (amendment B; owner decision O-3).** Roles are cluster-level. **Provisioning** (who exists and who can log in) is kept separate from **ownership and grants** (what each role may do in this database).
+
+  | Role | Purpose | Attributes | Membership |
+  | --- | --- | --- | --- |
+  | `ipostat_owner` | Owns every object in `ipostat` and `ipostat_read` | `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS` | None, ever |
+  | `ipostat_api` | Privilege group for the API | `NOLOGIN`, same `NO...` attributes | None |
+  | `ipostat_loader` | Privilege group for the loader | `NOLOGIN`, same `NO...` attributes | None |
+  | `ipostat_api_rt` | API login identity | `LOGIN`, same `NO...` attributes, `CONNECTION LIMIT 20` (the `DB_POOL_MAX` ceiling) | Member of `ipostat_api` only, `WITH INHERIT TRUE, SET FALSE, ADMIN FALSE` |
+  | `ipostat_loader_rt` | Loader login identity | `LOGIN`, same `NO...` attributes, `CONNECTION LIMIT 2` | Member of `ipostat_loader` only, same options |
+
+  - **Provisioning (an operator step, not a migration).** `pnpm --filter @ipo-stat/api db:provision-roles` is idempotent and runs with the migration connection (`DATABASE_URL`, R2). It creates the five roles and two memberships above.
+    - The passwords are the password parts of `API_DATABASE_URL` and `LOADER_DATABASE_URL` in the untracked `.env.local`.
+    - The script sends a client-computed SCRAM-SHA-256 verifier, never the plaintext, and logs neither.
+    - A pre-existing role with other attributes or memberships stops the script with an error. It never adopts or alters an unexpected role.
+    - The integration-test global setup runs the same step.
+  - **Ownership and grants (in the migration).**
+    - The migration first asserts that the three `NOLOGIN` roles exist with exactly these attributes, and that `ipostat_owner` has no members. Otherwise it fails.
+    - It then transfers `ipostat` to `ipostat_owner` and creates `ipostat_read` with `AUTHORIZATION ipostat_owner`. Every table, view, sequence and function goes to `ipostat_owner` via `ALTER ... OWNER TO`.
+    - It revokes from `PUBLIC`: `ALL` on both schemas; `ALL` on every function (PostgreSQL grants `EXECUTE` to `PUBLIC` by default); and `TEMPORARY` on the current database.
+    - Grants, and nothing else:
+      - `ipostat_api`: `USAGE` on `ipostat_read`; `SELECT` on its views; `EXECUTE` on `ipostat.readable(...)`. The `EXECUTE` is required because a function called inside a view is checked against the querying role.
+      - `ipostat_loader`: `USAGE` on `ipostat`; `EXECUTE` on `ipostat.record_batch(jsonb)`.
+  - **`SECURITY DEFINER`.** Only `ipostat.readable(...)` and `ipostat.record_batch(jsonb)` use it.
+    - Both are owned by `ipostat_owner`, never by the migration superuser, so neither runs with superuser rights.
+    - Both use `SET search_path = pg_catalog, pg_temp`, and every object reference in them is schema-qualified.
+    - Trigger functions are not `SECURITY DEFINER`. Views are created `WITH (security_barrier = true)`.
+  - **Runtime identities.**
+    - The API connects only as `ipostat_api_rt` (`API_DATABASE_URL`), and the loader only as `ipostat_loader_rt` (`LOADER_DATABASE_URL`).
+    - `DATABASE_URL` (superuser) is used only by the migration CLI, provisioning and the integration-test harness.
+    - At startup, the API and the loader each check their own identity: not superuser; no `CREATEROLE`, `CREATEDB`, `REPLICATION` or `BYPASSRLS`; exactly the one expected membership; and no path to `ipostat_owner` or to the other group (`pg_has_role`). Otherwise they refuse to start.
+  - **Migrations** still run as the existing migration role. R2 is unchanged for migrations.
+  - **Prototype check (2026-11-21).** This model was run on PostgreSQL 17.11 (the pinned image), in a throwaway container with no network, outside the repository. All 41 checks passed:
+    - allowed and forbidden operations for each identity;
+    - ownership, ACL and membership enumeration;
+    - three mutation checks: with `readable()` as `SECURITY INVOKER`, or without the API's `EXECUTE` grant, the API's view read fails; with the grant revoked, the view returns zero rows.
+
+    This is design evidence, not M1 acceptance evidence.
 - **Default deny.** Rights are enforced in exactly one place, the `ipostat_read` views, which filter by `ipostat.readable(...)` (section 4.9). The API cannot read base tables, so it cannot bypass the predicate.
 
 ### 3.4 Runtime and limits (one table; resolves Revision 3 inconsistency #9 for this slice)
@@ -190,6 +232,7 @@ Everything here is a proposal for a future, separately authorized migration. All
 | `lifecycle_event` | `event_id bigint PK`; `ipo_id FK`; `event_kind CHECK IN (...)` (section 4.6); `effective_date date NULL`, `effective_at timestamptz NULL`, `effective_precision CHECK IN ('date','instant')`, with a check that exactly the matching column is set; `published_at timestamptz NULL`; `authority`; `source_id`; `batch_id`; `idempotency_hash bytea UNIQUE` |
 | `subscription_scheme`, `subscription_category`, `scheme_partition`, `ipo_scheme_assignment` | One synthetic scheme `synthetic-3cat-v1`: categories `qib`, `nii`, `retail`, all `leaf`, no parent; one partition `all_leaves = {qib, nii, retail}`; assignment basis `issue_specific`. Unknown category codes are quarantined (F08). |
 | `ingest_clock` | Single row, `seq bigint`. `record_batch` updates it as its **last** statement. |
+| `dataset_clock` | Single row: `singleton boolean PK DEFAULT true CHECK (singleton)`; `synthetic_as_of timestamptz NOT NULL`; `set_by_batch bigint NOT NULL` FK to `ingest_batch`. Written only by `record_batch` from the loader's input. A later batch carrying a different value is rejected: one clock per dataset in 2A.2-F. Exposed read-only as `ipostat_read.dataset_clock` (dataset metadata, not a licensed field, so the rights predicate does not apply). Source of E (4.5) and `meta.dataAsOf`. **(Amendment B.)** |
 | `ingest_batch` | `batch_id bigint PK`; `batch_key text UNIQUE` (the idempotency key of the whole load: SHA-256 of canonical input plus loader version); `source_id`; `txid xid8 UNIQUE`; `commit_seq bigint UNIQUE`; `recorded_at timestamptz`; row counts |
 | `observation` | See 4.3 |
 | `quarantine_record` | `batch_id`, `rule_id`, `field_id NULL`, `ipo_ref text NULL`, `excerpt text NULL` (synthetic only), `recorded_at` |
@@ -337,6 +380,12 @@ Scheduled transitions use the `schedule.open_date` and `schedule.close_date` obs
    - `provider_claim` never counts.
    - Retention: `retention_kind = 'unbounded'`, or `recorded_at + retention_days > at`.
 4. No active `deny` grant matches.
+
+**Execution context (amendment B).**
+
+- `readable()` is `SECURITY DEFINER`, owned by `ipostat_owner`, with a pinned `search_path` (3.3).
+- The `ipostat_read` views call it. `ipostat_api` holds `EXECUTE` on it, but has neither `USAGE` on schema `ipostat` nor any access to the rights tables. It therefore cannot call `readable()` directly, nor read the tables it reads.
+- If evaluation fails, the view query fails. It never returns unfiltered rows.
 
 Rules:
 
@@ -611,14 +660,17 @@ Every item must pass on PostgreSQL 17 where marked [DB]. All are proposals for a
 | ID | Requirement |
 | --- | --- |
 | A2-I-01 | Migrations apply on an empty database; checksums recorded; re-run is a no-op (existing runner) |
-| A2-I-02 | `ipostat_api` can `SELECT` only `ipostat_read` views. Base tables, `record_batch`, `ipostat_meta` and DDL are denied (grant enumeration plus attempted access) |
-| A2-I-03 | `ipostat_loader` can only `EXECUTE record_batch`. Direct `INSERT`/`UPDATE`/`DELETE` are denied |
+| A2-I-02 | `ipostat_api_rt` can `SELECT` only `ipostat_read` views. Denied (attempted access): base tables, the rights tables, a direct call of `readable()` or `record_batch`, `ipostat_meta`, DDL, temporary tables, `SET ROLE` or `SET SESSION AUTHORIZATION` to any role, and granting any role |
+| A2-I-03 | `ipostat_loader_rt` can only `EXECUTE record_batch`. Denied: direct `SELECT`/`INSERT`/`UPDATE`/`DELETE` on base tables, the `ipostat_read` views, `readable()`, DDL, temporary tables and `SET ROLE` |
 | A2-I-04 | `UPDATE`/`DELETE` on `observation` and `lifecycle_event` fail for every role, including the owner (trigger) |
 | A2-I-05 | A second `record_batch` call in one transaction fails; `ingest_clock` advances once per committed batch; an aborted batch leaves no rows and no clock change |
 | A2-I-06 | Two concurrent loaders: one waits or fails at its lock deadline; never interleaved batches |
 | A2-I-07 | Loader replay with the same input: a no-op batch; zero new observations |
 | A2-I-09 | `ipo.exchanges` CHECK (subset, at most 2, board-consistent); `amount_paise` bounds; price `> 0`; lot `>= 1`; `schedule.listing_date >= close_date` |
 | A2-I-08 | `CHECK` rejects `data_mode <> 'synthetic'` and `kind <> 'synthetic'` |
+| A2-I-10 | Catalogue enumeration matches 3.3 exactly: <ul><li>role attributes and memberships, including the inherit, set and admin options;</li><li>every object in `ipostat` and `ipostat_read` is owned by `ipostat_owner`;</li><li>no function is executable by `PUBLIC`;</li><li>exactly two `SECURITY DEFINER` functions, each with `search_path=pg_catalog, pg_temp`;</li><li>the complete grant list equals a checked-in allowlist;</li><li>neither login identity holds `TEMPORARY`.</li></ul> |
+| A2-I-11 | Fail closed on setup: <ul><li>provisioning stops on a pre-existing role with unexpected attributes or memberships;</li><li>the migration fails if a required role is missing or `ipostat_owner` has a member;</li><li>the API and the loader refuse to start as the superuser or as each other's identity.</li></ul> |
+| A2-I-12 | Mutation: with `readable()` redefined as `SECURITY INVOKER`, or with the API's `EXECUTE` on it revoked, the API's view read fails and returns no rows |
 
 ### 8.3 Data-quality invariants [DB]
 
@@ -661,7 +713,7 @@ Every item must pass on PostgreSQL 17 where marked [DB]. All are proposals for a
 | A2-R-07 | `retention_kind = 'days'` expired: withheld; `retention_days` NULL with `days` kind: rejected by `CHECK` |
 | A2-R-08 | Revoked grant generation, then a new identical grant: readable again (4.9 decision) |
 | A2-R-09 | Withheld fields carry no hint: no value, provenance, timestamps or source ids; `total` excludes withheld catalogue rows |
-| A2-R-10 | The rights tables are unreadable (privilege removed in the test): 503 `rights-unavailable`, never data |
+| A2-R-10 | Rights evaluation is impossible (in the test, the API's `EXECUTE` on `readable()` is removed): 503 `rights-unavailable`, never data |
 | A2-R-11 | No catalogue grant: the IPO is 404 and identical to a nonexistent id (same body apart from the request id) |
 
 ### 8.7 API contract
@@ -706,7 +758,7 @@ Every item must pass on PostgreSQL 17 where marked [DB]. All are proposals for a
 | --- | --- | --- |
 | O-1 | Adopt 2A.2-F as the Stage 2A.2 scope (a scope change against Revision 3; SD-01/SD-07 equivalents name this document's commit as the baseline) | Approve after Codex review |
 | O-2 | G0 for the synthetic slice: SD-01, SD-02 (your redesign visual acceptance is still pending), SD-03, SD-08 (in principle), SD-15 | Decide |
-| O-3 | Create the database roles `ipostat_api` and `ipostat_loader` (cluster-level, local only) | Approve; it reduces runtime privilege |
+| O-3 | Provision the cluster-level roles in 3.3 (three `NOLOGIN` roles and two login identities; local only), and adopt its ownership, `SECURITY DEFINER` and runtime-identity rules (amendment B) | Approve; it removes the superuser from every runtime path |
 | O-4 | New package `packages/research-contracts`, and dependencies (SD-04/SD-06): no new runtime dependency beyond existing `zod`, `pg`, `fastify` is expected; any addition is reported first | Approve the package; no new dependencies |
 | O-5 | **Fixture as-of issue:** clock-bounded selection with no fixture change (reconciliation 2.6), or a later, separately authorized fixture correction | Clock-bounded selection (fixtures unchanged, per the current instruction) |
 | O-6 | Synthetic slugs: `synthetic-<fixture id>` in the API, with the web keeping `/ipos/<fixture id>` URLs via the adapter | Approve |

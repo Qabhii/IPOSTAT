@@ -232,6 +232,22 @@ Recorded by: Claude, on explicit owner instruction
 3. **Research backend — BLOCKED on privilege decision O-3; not started.** The API connects with the single `DATABASE_URL` role, which is the compose superuser. A runtime read path needs the least-privilege roles and grants in Amendment B (PROPOSED, pending), which A07 excludes ("granting new database privileges"). With no licensed source (item 2) there is also no real record to store. Domain migrations were not written, so the pending Revision 4 / Amendment B design is not pre-empted.
 4. **Frontend real-data integration — BLOCKED by items 2 and 3.** Only the widget (item 1) shows real data. The site-wide "synthetic" statements were narrowed to IPO STAT's own figures so they stay true while the third-party panel is enabled.
 
+### Approval A08 — research persistence and ingestion (2026-12-09, owner instruction)
+
+Authorized for local development: provider-independent PostgreSQL research schema (migration `0002_research_domain.sql`), least-privilege roles (`ipostat_api`/`ipostat_loader` groups, `_rt` logins provisioned by `db:provision-roles`), an Apify adapter (`data_daemon/india-ipo-tracker`), an ingestion worker with its own entry point (`pnpm --filter @ipo-stat/api ingest`), a database-backed research reader (`RESEARCH_STORE=postgres`), and a clearly labelled synthetic demonstration source. This relaxes the 2A.2 "no workers" rule to exactly this worker.
+
+Not authorized and enforced in code: paid plans; further billable requests without `SYNC_ENABLED=true`, a token, a monthly budget and `--confirm-billable`; storing or displaying any provider's data until the owner records permission on that `ipostat.source` row (`storage_status`/`display_status`, `permission_ref`). The Apify source (InvestorGain-derived) and IPO Guru are seeded `not_established`. Redis/queues/Kubernetes, deployment.
+
+Engineering record: batch replay on the same IST day is a no-op; identical content on a later day records confirmations; changed values add a revision (history is append-only, enforced by triggers). GMP "₹--" is stored as unavailable, never zero. Pasted Apify token must be rotated (it appeared in a chat transcript).
+
+### Approval A09 — real-data integration path (2026-12-09, owner instruction)
+
+Authorized for local development, extending A08: IPO Guru and Apify as selectable sources of the same PostgreSQL ingestion pipeline (`synthetic`, `apify`, `ipoguru`); migration 0003 source isolation; an opt-in daily scheduler (`ingest:daemon`, one run per source per IST day, PostgreSQL-tracked); restart recovery; cost recorded before persistence; the IPO Guru embedded widget hidden by default.
+
+Unchanged and enforced in code: no source is stored or displayed until its `ipostat.source` row records permission (`storage_status`, `display_status`, `permission_ref`); a refusal does not use up the day's slot; an uncertain billable run is never retried; the monthly budget defaults to 0 and the Apify per-run cap to $0.125; synthetic records are not served once an authorized provider has stored data.
+
+Live activation status: BLOCKED on owner actions (provider permission, credentials in `.env.local`); see `docs/TASKS.md` A09-05.
+
 ### Approval A10 — Phase 01, architecture restructuring and real data foundation (2026-12-24, owner instruction)
 
 Authorized for local development: retire grey market data from the product; a separate `ipostat_v2` database on a named volume; free, permitted official sources only; discovery and linking of DRHP, RHP and prospectus filings; manual import of cited facts; minimal website changes; local commits. Not authorized: paid or billable calls, bypassing access controls, push, deployment, deleting the old database or volume, and everything in Phase 02 and later.
