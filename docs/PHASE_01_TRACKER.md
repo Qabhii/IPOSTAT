@@ -14,6 +14,8 @@ As of 2026-12-24, branch `phase/02-ingestion-reliability`. **Phase 01 is not com
 
 Percentages are the developer's estimate. No independent (Codex) review has taken place.
 
+**Review on 2026-12-24: narrow FAIL.** "Verified" above predates that review, which found defects in imports, IPO status and website wording. Four must be fixed before Phase 02: see `docs/PHASE_01_REVIEW.md`.
+
 ## What is stored
 
 40 IPOs (37 Mainboard, 3 SME): 2 upcoming, 3 open, 35 closed, 0 confirmed listed. Bidding dates run from 23 Sep to 30 Dec 2026. By opening month: Sep 2, Oct 8, Nov 3, Dec 27.
