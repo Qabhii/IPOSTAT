@@ -20,9 +20,10 @@ describe("Hero research preview", () => {
     expect(within(preview).getByText("₹140 – ₹148")).toBeInTheDocument();
     expect(within(preview).getByText("101 shares")).toBeInTheDocument();
     expect(within(preview).getByText("Not published")).toBeInTheDocument(); // blank RETAIL, never 0×
-    expect(within(preview).getByRole("img", { name: /GMP history for Fixture Alpha/ })).toBeInTheDocument();
+    expect(within(preview).getByRole("heading", { name: "Official documents" })).toBeInTheDocument();
+    expect(within(preview).getByText("Red herring prospectus")).toBeInTheDocument();
     expect(within(preview).getByRole("link", { name: /Open full research/ })).toHaveAttribute("href", "/ipos/ipo_aaaaaaaaaaaaaaaaaaaa");
-    expect(within(preview).getByText(/Data by IPO Guru/)).toBeInTheDocument();
+    expect(within(preview).getByText(/Source: Offer documents filed with SEBI/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View IPO Research/ })).toHaveAttribute("href", "/ipos/ipo_aaaaaaaaaaaaaaaaaaaa");
   });
 

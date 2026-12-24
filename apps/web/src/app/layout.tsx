@@ -9,7 +9,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import "./globals.css";
 
 const DESCRIPTION =
-  "Research Indian Mainboard and SME IPOs: price bands, lot sizes, subscription by investor category and unofficial grey market premium, each with its source and last-updated time.";
+  "Research Indian Mainboard and SME IPOs: dates, price bands, lot sizes and offer documents, each traced to its official source.";
 
 export const metadata: Metadata = {
   title: { default: "IPO STAT — Indian IPO research", template: "%s | IPO STAT" },

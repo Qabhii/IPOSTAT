@@ -29,9 +29,9 @@ describe("LandingPage", () => {
       expect(within(card).getByText("Planned")).toBeInTheDocument();
       expect(within(card).queryByRole("link")).not.toBeInTheDocument();
     }
-    for (const title of ["IPO Explorer", "GMP History", "Subscription Analysis"]) {
+    for (const [title, href] of [["IPO Explorer", "/ipos"], ["Official Filings", "/ipos/filings"], ["Side-by-side Comparison", "/ipos/compare"]] as const) {
       const card = screen.getByRole("heading", { name: title }).closest("li")!;
-      expect(within(card).getByRole("link")).toHaveAttribute("href", "/ipos");
+      expect(within(card).getByRole("link")).toHaveAttribute("href", href);
     }
   });
 

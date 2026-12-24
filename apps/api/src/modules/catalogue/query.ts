@@ -79,9 +79,16 @@ export function compareRecords(a: IpoRecord, b: IpoRecord, sort: SortField, dir:
   return sign * a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 }
 
+/** Always at least one page; a page past the end shows the last one. */
+export function pageInfo(totalItems: number, page: number, pageSize: number): Omit<Paged<never>, "items"> {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  return { page: Math.min(page, totalPages), pageSize, totalItems, totalPages };
+}
+
 export function paginate<T>(items: T[], page: number, pageSize: number): Paged<T> {
-  const start = (page - 1) * pageSize;
-  return { items: items.slice(start, start + pageSize), page, pageSize, totalItems: items.length, totalPages: Math.ceil(items.length / pageSize) };
+  const info = pageInfo(items.length, page, pageSize);
+  const start = (info.page - 1) * pageSize;
+  return { items: items.slice(start, start + pageSize), ...info };
 }
 
 export interface LifecycleDates {

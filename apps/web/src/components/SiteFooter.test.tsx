@@ -9,13 +9,13 @@ describe("SiteFooter", () => {
     const hrefs = within(screen.getByRole("contentinfo"))
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
-    expect(hrefs.sort()).toEqual(["/", "/ipos"]);
+    expect(hrefs.sort()).toEqual(["/", "/ipos", "/ipos/filings"]);
   });
 
-  it("states where data comes from, that GMP is unofficial, and that nothing is investment advice", () => {
+  it("states where data comes from, that there is no SEBI affiliation, and that nothing is investment advice", () => {
     render(<SiteFooter />);
-    expect(screen.getByText(/when no provider is connected, none are shown/)).toBeInTheDocument();
-    expect(screen.getByText(/GMP is unofficial/)).toBeInTheDocument();
+    expect(screen.getByText(/read from the official documents named beside them/)).toBeInTheDocument();
+    expect(screen.getByText(/not affiliated with SEBI or any exchange/)).toBeInTheDocument();
     expect(screen.queryByText(/Synthetic data only/)).not.toBeInTheDocument();
     expect(screen.getByText(/not investment advice|Nothing here is investment advice/i)).toBeInTheDocument();
   });

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ResearchCatalogue, ResearchIpo } from "@ipo-stat/contracts";
 import { DataTable } from "@ipo-stat/ui";
-import { GmpCell, MissingValue, SHORT_STATE } from "@/components/research/ResearchStates";
+import { MissingValue, SHORT_STATE } from "@/components/research/ResearchStates";
 import { researchClient, type CatalogueRequest, type ResearchResult } from "@/lib/research/client";
-import { formatDate, formatPercent, formatPriceBand, formatRupees, formatTimes } from "@/lib/research/format";
+import { formatCrore, formatDate, formatPercent, formatPriceBand, formatRupees } from "@/lib/research/format";
 
 const ROWS = 4;
 
@@ -47,7 +47,7 @@ const PANELS: Panel[] = [
       ipoColumn,
       { key: "closes", header: "Closes", render: (i) => formatDate(i.closeDate) ?? <MissingValue /> },
       { key: "lot", header: "Lot", align: "right", render: (i) => (i.lotSize === null ? <MissingValue /> : `${i.lotSize}`) },
-      { key: "subs", header: "Subscribed", align: "right", render: (i) => (i.subscriptionTotalTimes === null ? <MissingValue /> : formatTimes(i.subscriptionTotalTimes)) },
+      { key: "size", header: "Issue size", align: "right", render: (i) => (i.issueSizeCrore === null ? <MissingValue /> : formatCrore(i.issueSizeCrore)) },
     ],
   },
   {
@@ -59,7 +59,7 @@ const PANELS: Panel[] = [
     columns: [
       ipoColumn,
       { key: "opens", header: "Opens", render: (i) => formatDate(i.openDate) ?? <MissingValue label="Not announced" /> },
-      { key: "gmp", header: "GMP", align: "right", render: (i) => <GmpCell gmp={i.gmp} /> },
+      { key: "closes", header: "Closes", align: "right", render: (i) => formatDate(i.closeDate) ?? <MissingValue label="Not announced" /> },
     ],
   },
   {
@@ -84,7 +84,7 @@ const PANELS: Panel[] = [
     title: "Recently listed",
     href: "/ipos?status=listed",
     request: { status: "listed", sort: "closeDate", dir: "desc", pageSize: ROWS },
-    empty: "No recently listed IPO.",
+    empty: "No listing confirmed in the official documents held.",
     columns: [
       ipoColumn,
       { key: "issue", header: "Issue price", render: (i) => (i.issuePricePaise === null ? <MissingValue /> : formatRupees(i.issuePricePaise)) },

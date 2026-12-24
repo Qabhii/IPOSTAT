@@ -12,20 +12,22 @@
 import {
   parseResearchCatalogue,
   parseResearchDetail,
+  parseResearchFilings,
   parseResearchSummary,
   type ResearchSummary,
   RESEARCH_IPO_ID,
   type ResearchCatalogue,
   type ResearchDetail,
+  type ResearchFilings,
   type ResearchStatus,
 } from "@ipo-stat/contracts";
 
 export type ResearchFailure =
   /** The web app has no API address/token configured. */
   | "not-connected"
-  /** The API is reachable but no authorized data provider is configured. */
+  /** The API is reachable but holds no verified data yet. */
   | "provider-not-configured"
-  /** The API or the provider is unavailable (including timeouts). */
+  /** The API is unavailable (including timeouts). */
   | "unavailable"
   | "not-found"
   /** The API answered with something that is not the research contract. */
@@ -37,9 +39,16 @@ export interface CatalogueRequest {
   board?: "mainboard" | "sme" | undefined;
   status?: ResearchStatus | undefined;
   search?: string | undefined;
-  hasGmp?: boolean;
-  sort?: "openDate" | "closeDate" | "name" | "gmpPercent";
+  sort?: "openDate" | "closeDate" | "name";
   dir?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
+export type FilingStage = "draft" | "rhp" | "prospectus";
+
+export interface FilingsRequest {
+  stage?: FilingStage;
   page?: number;
   pageSize?: number;
 }
@@ -47,6 +56,7 @@ export interface CatalogueRequest {
 export interface ResearchClient {
   catalogue(request: CatalogueRequest): Promise<ResearchResult<ResearchCatalogue>>;
   detail(id: string): Promise<ResearchResult<ResearchDetail>>;
+  filings(request: FilingsRequest): Promise<ResearchResult<ResearchFilings>>;
   summary(): Promise<ResearchResult<ResearchSummary>>;
 }
 
@@ -124,13 +134,20 @@ export function createResearchClient(
       if (request.board) params.set("board", request.board);
       if (request.status) params.set("status", request.status);
       if (request.search) params.set("search", request.search.slice(0, 100));
-      if (request.hasGmp) params.set("hasGmp", "true");
       if (request.sort) params.set("sort", request.sort);
       if (request.dir) params.set("dir", request.dir);
       if (request.page) params.set("page", String(request.page));
       if (request.pageSize) params.set("pageSize", String(request.pageSize));
       const qs = params.toString();
       return get(`/v1/research/ipos${qs ? `?${qs}` : ""}`, parseResearchCatalogue);
+    },
+    filings(request) {
+      const params = new URLSearchParams();
+      if (request.stage) params.set("stage", request.stage);
+      if (request.page) params.set("page", String(request.page));
+      if (request.pageSize) params.set("pageSize", String(request.pageSize));
+      const qs = params.toString();
+      return get(`/v1/research/filings${qs ? `?${qs}` : ""}`, parseResearchFilings);
     },
     summary() {
       return get("/v1/research/summary", parseResearchSummary);

@@ -3,18 +3,19 @@
  * artificial ("Fixture ... Test Ltd") and every value is invented. Runtime
  * code cannot import this folder (ESLint no-restricted-imports).
  */
-import type { ResearchCatalogue, ResearchDetail, ResearchIpo, ResearchSource, ResearchSummary } from "@ipo-stat/contracts";
+import type { ResearchCatalogue, ResearchDetail, ResearchFiling, ResearchFilings, ResearchIpo, ResearchSource, ResearchSummary } from "@ipo-stat/contracts";
 import type { ResearchClient, ResearchFailure, ResearchResult } from "@/lib/research/client";
 
 export const FIXTURE_SOURCE: ResearchSource = {
-  provider: "ipoguru",
-  providerName: "IPO Guru",
-  attributionUrl: "https://www.ipoguru.in",
+  provider: "official_documents",
+  providerName: "Offer documents filed with SEBI",
+  attributionUrl: "https://www.sebi.gov.in/filings/public-issues.html",
   fetchedAt: "2026-11-23T08:30:00.000Z",
   stale: false,
-  plan: "standard",
   quarantined: 0,
 };
+
+export const FIXTURE_RHP_URL = "https://www.sebi.gov.in/filings/public-issues/nov-2026/alpha-test-rhp_1.html";
 
 export function fixtureIpo(overrides: Partial<ResearchIpo> = {}): ResearchIpo {
   return {
@@ -28,17 +29,35 @@ export function fixtureIpo(overrides: Partial<ResearchIpo> = {}): ResearchIpo {
     closeDate: "2026-11-24",
     allotmentDate: "2026-11-25",
     listingDate: "2026-11-27",
+    dateBasis: { open: "scheduled", close: "scheduled", allotment: "scheduled", listing: "scheduled" },
     priceBand: { minPaise: 14_000, maxPaise: 14_800 },
     issuePricePaise: null,
     lotSize: 101,
     minInvestmentPaise: 1_494_800,
     issueSizeCrore: "708.02",
-    gmp: { premiumPaise: -1_250, percentage: "-8.45", observedAt: "2026-11-23T07:06:09.000Z" },
     subscriptionTotalTimes: "1.5",
     listing: null,
-    provenance: { provider: "ipoguru", providerRef: "fixture-alpha-test-ipo", sourceUrl: "https://www.ipoguru.in/ipo/fixture-alpha-test-ipo" },
+    lastClose: null,
+    provenance: { provider: "official_documents", providerRef: "fixture-alpha-test", sourceUrl: FIXTURE_RHP_URL },
     ...overrides,
   };
+}
+
+const FIXTURE_DOCUMENT = {
+  filedOn: "2026-11-16",
+  version: 1,
+  acquisition: "linked",
+  sourceName: "SEBI",
+  firstSeenAt: "2026-11-17T04:00:00.000Z",
+  lastSeenAt: "2026-11-23T04:00:00.000Z",
+} as const;
+
+export function fixtureFiling(overrides: Partial<ResearchFiling> = {}): ResearchFiling {
+  return { ...FIXTURE_DOCUMENT, type: "rhp", title: "Fixture Alpha Test Ltd - RHP", url: FIXTURE_RHP_URL, company: "Fixture Alpha Test Ltd", ipoId: "ipo_aaaaaaaaaaaaaaaaaaaa", ...overrides };
+}
+
+export function fixtureFilings(data: ResearchFiling[] = [fixtureFiling()]): ResearchFilings {
+  return { data, page: { page: 1, pageSize: 25, totalItems: data.length, totalPages: 1 }, source: FIXTURE_SOURCE };
 }
 
 export function fixtureCatalogue(data: ResearchIpo[] = [fixtureIpo()], source = FIXTURE_SOURCE): ResearchCatalogue {
@@ -60,6 +79,7 @@ export function fixtureDetail(overrides: Partial<ResearchDetail["data"]> = {}): 
       exchanges: "BSE, NSE",
       nseSymbol: null,
       bseScripCode: null,
+      isin: null,
       subscription: {
         status: "available",
         value: {
@@ -71,15 +91,14 @@ export function fixtureDetail(overrides: Partial<ResearchDetail["data"]> = {}): 
           ],
         },
       },
-      gmpHistory: {
-        status: "available",
-        value: [
-          { date: "2026-11-20", premiumPaise: 500, percentage: "3.38" },
-          { date: "2026-11-21", premiumPaise: null, percentage: null },
-          { date: "2026-11-22", premiumPaise: 0, percentage: "0" },
-          { date: "2026-11-23", premiumPaise: -1_250, percentage: "-8.45" },
-        ],
-      },
+      documents: [
+        { ...FIXTURE_DOCUMENT, type: "rhp", title: "Fixture Alpha Test Ltd - RHP", url: FIXTURE_RHP_URL },
+        { ...FIXTURE_DOCUMENT, type: "drhp", title: "Fixture Alpha Test Ltd - DRHP", url: FIXTURE_RHP_URL.replace("rhp_1", "drhp_1"), filedOn: "2026-06-10", version: 2 },
+      ],
+      citations: [
+        { field: "schedule.open_date", url: FIXTURE_RHP_URL, locator: "Cover page, offer programme" },
+        { field: "price_band.high", url: FIXTURE_RHP_URL, locator: null },
+      ],
       ...overrides,
     },
     source: FIXTURE_SOURCE,
@@ -90,6 +109,7 @@ export function fixtureDetail(overrides: Partial<ResearchDetail["data"]> = {}): 
 export function stubClient(options: {
   catalogue?: ResearchCatalogue | ResearchFailure;
   detail?: ResearchDetail | ResearchFailure;
+  filings?: ResearchFilings | ResearchFailure;
   summary?: ResearchSummary | ResearchFailure;
 }): ResearchClient & { requests: unknown[] } {
   const requests: unknown[] = [];
@@ -108,6 +128,10 @@ export function stubClient(options: {
       requests.push(id);
       return wrap(options.detail);
     },
+    async filings(request) {
+      requests.push({ filings: request });
+      return wrap(options.filings);
+    },
     async summary() {
       requests.push("summary");
       return wrap(options.summary);
@@ -121,8 +145,7 @@ export function fixtureSummary(): ResearchSummary {
       total: 12,
       byStatus: { upcoming: 3, open: 3, closed: 3, listed: 3 },
       byBoard: { mainboard: 8, sme: 4 },
-      withGmp: 9,
-      coverage: "IPOs that opened in the last 6 months, plus announced upcoming issues, as covered by IPO Guru",
+      coverage: "issues entered from offer documents filed with SEBI; not every issue in the market",
     },
     source: FIXTURE_SOURCE,
   };

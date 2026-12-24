@@ -42,7 +42,7 @@ describe("IpoExplorerPage without data", () => {
 });
 
 describe("IpoExplorerPage with research data", () => {
-  it("renders provider records with exact, signed and missing values", async () => {
+  it("renders records with exact and missing values", async () => {
     client = stubClient({
       catalogue: fixtureCatalogue([
         fixtureIpo(),
@@ -57,7 +57,7 @@ describe("IpoExplorerPage with research data", () => {
           priceBand: null,
           lotSize: null,
           issueSizeCrore: null,
-          gmp: { premiumPaise: 0, percentage: "0", observedAt: null },
+          listingDate: null,
         }),
       ]),
     });
@@ -69,23 +69,23 @@ describe("IpoExplorerPage with research data", () => {
     expect(alphaRow).toHaveTextContent("₹140 – ₹148");
     expect(alphaRow).toHaveTextContent("101 shares");
     expect(alphaRow).toHaveTextContent("₹708.02 Cr");
-    expect(alphaRow).toHaveTextContent("-₹12.50 (-8.45%)");
+    expect(alphaRow).toHaveTextContent("27 Nov 2026 (expected)");
+    expect(within(alphaRow).getByText("Not fixed yet")).toBeInTheDocument();
     const betaRow = within(table).getByRole("link", { name: "Fixture Beta Test Ltd" }).closest("tr")!;
-    // A zero premium is a real reading; missing terms are marked, not zeroed.
-    expect(betaRow).toHaveTextContent("₹0 (0%)");
+    // Missing terms are marked, not zeroed.
     expect(within(betaRow).getAllByText("Not announced").length).toBeGreaterThanOrEqual(3);
-    expect(betaRow).not.toHaveTextContent("₹0 –");
+    expect(betaRow).not.toHaveTextContent("₹0");
   });
 
-  it("shows provider attribution, last-updated time and the GMP disclaimer", async () => {
+  it("shows the official source, when it was last checked and what a dash means", async () => {
     client = stubClient({ catalogue: fixtureCatalogue() });
     await renderExplorer();
-    expect(screen.getAllByRole("link", { name: /IPO Guru/ })[0]).toHaveAttribute("href", "https://www.ipoguru.in");
-    expect(screen.getByText(/Last updated 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
-    expect(screen.getAllByText(/does not predict or guarantee listing price or listing gains/).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Offer documents filed with SEBI/ })[0]).toHaveAttribute("href", "https://www.sebi.gov.in/filings/public-issues.html");
+    expect(screen.getByText(/Last checked 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
+    expect(screen.getAllByText(/A dash \(—\) means the figure is not in the official documents/).length).toBeGreaterThan(0);
   });
 
-  it("flags stale data served while the provider is failing", async () => {
+  it("flags records whose source has not been checked recently", async () => {
     client = stubClient({ catalogue: fixtureCatalogue([fixtureIpo()], { ...fixtureCatalogue().source, stale: true }) });
     await renderExplorer();
     expect(screen.getByText(/may be out of date/)).toBeInTheDocument();
@@ -111,10 +111,11 @@ describe("IpoExplorerPage with research data", () => {
     expect(screen.getAllByText("No IPOs match these filters.").length).toBeGreaterThan(0);
   });
 
-  it("hides the optional third-party widget section by default", async () => {
-    await renderExplorer();
-    expect(screen.queryByRole("heading", { name: "Live grey market premium" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/not enabled on this site/)).not.toBeInTheDocument();
+  it("carries no grey market figures or third-party widget", async () => {
+    client = stubClient({ catalogue: fixtureCatalogue() });
+    const { container } = await renderExplorer();
+    expect(container.textContent).not.toMatch(/GMP|grey market/i);
+    expect(container.querySelector("iframe, script")).toBeNull();
   });
 
   it("has no detectable accessibility violations", async () => {

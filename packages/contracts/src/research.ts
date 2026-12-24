@@ -1,6 +1,6 @@
 /**
- * Research API wire contract, as consumed by the web app (A07/master
- * directive). Mirrors `apps/api/src/modules/research/{domain,routes}.ts`;
+ * Research API wire contract, as consumed by the web app.
+ * Mirrors `apps/api/src/modules/catalogue/{domain,routes}.ts`;
  * the boundary rules (D13) keep the two apps from sharing code, so the web
  * app validates every response against this definition independently.
  *
@@ -8,7 +8,7 @@
  * rejected as an invalid response: it is never partially rendered or
  * patched with defaults, and there is no synthetic fallback.
  *
- * Conventions: money is integer paise (GMP is signed); dimensionless values
+ * Conventions: money is integer paise; dimensionless values
  * (percent, times, crore) are exact decimal text; null means "not known or
  * not published", never zero; dates are YYYY-MM-DD; instants are ISO-8601.
  */
@@ -16,11 +16,8 @@
 export type ResearchBoard = "mainboard" | "sme";
 export type ResearchStatus = "upcoming" | "open" | "closed" | "listed";
 
-export interface ResearchGmp {
-  premiumPaise: number;
-  percentage: string | null;
-  observedAt: string | null;
-}
+/** "confirmed": stated after the event. "scheduled": the published plan. null: no date known. */
+export type ResearchDateBasis = "confirmed" | "scheduled" | null;
 
 export interface ResearchIpo {
   id: string;
@@ -34,20 +31,21 @@ export interface ResearchIpo {
   closeDate: string | null;
   allotmentDate: string | null;
   listingDate: string | null;
+  dateBasis: { open: ResearchDateBasis; close: ResearchDateBasis; allotment: ResearchDateBasis; listing: ResearchDateBasis };
   priceBand: { minPaise: number; maxPaise: number } | null;
   issuePricePaise: number | null;
   lotSize: number | null;
   minInvestmentPaise: number | null;
   issueSizeCrore: string | null;
-  gmp: ResearchGmp | null;
   subscriptionTotalTimes: string | null;
   listing: { listingPricePaise: number | null; listingGainPercent: string | null } | null;
+  /** Latest official closing price and the trading day it belongs to. */
+  lastClose: { pricePaise: number; tradingDate: string } | null;
   provenance: { provider: string; providerRef: string; sourceUrl: string | null };
 }
 
 export type ResearchSection<T> =
   | { status: "available"; value: T }
-  | { status: "not-in-plan" }
   | { status: "unavailable" };
 
 export interface ResearchSubscription {
@@ -55,10 +53,42 @@ export interface ResearchSubscription {
   categories: Array<{ key: string; label: string; times: string | null }>;
 }
 
-export interface ResearchGmpPoint {
-  date: string;
-  premiumPaise: number | null;
-  percentage: string | null;
+export const RESEARCH_DOCUMENT_TYPES = [
+  "drhp",
+  "udrhp",
+  "drhp_addendum",
+  "draft_abridged_prospectus",
+  "rhp",
+  "rhp_addendum",
+  "abridged_prospectus",
+  "prospectus",
+  "prospectus_addendum",
+  "other",
+] as const;
+export type ResearchDocumentType = (typeof RESEARCH_DOCUMENT_TYPES)[number];
+
+export interface ResearchDocument {
+  type: ResearchDocumentType;
+  title: string;
+  url: string;
+  filedOn: string | null;
+  version: number;
+  acquisition: "linked" | "stored";
+  sourceName: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+/** A filing in the public-issue lists; not evidence that an offer is scheduled. */
+export interface ResearchFiling extends ResearchDocument {
+  company: string;
+  ipoId: string | null;
+}
+
+export interface ResearchCitation {
+  field: string;
+  url: string;
+  locator: string | null;
 }
 
 export interface ResearchIpoDetail extends ResearchIpo {
@@ -69,8 +99,10 @@ export interface ResearchIpoDetail extends ResearchIpo {
   exchanges: string | null;
   nseSymbol: string | null;
   bseScripCode: string | null;
+  isin: string | null;
   subscription: ResearchSection<ResearchSubscription>;
-  gmpHistory: ResearchSection<ResearchGmpPoint[]>;
+  documents: ResearchDocument[];
+  citations: ResearchCitation[];
 }
 
 export interface ResearchSource {
@@ -79,7 +111,6 @@ export interface ResearchSource {
   attributionUrl: string;
   fetchedAt: string;
   stale: boolean;
-  plan: string | null;
   quarantined: number;
 }
 
@@ -89,12 +120,17 @@ export interface ResearchCatalogue {
   source: ResearchSource;
 }
 
+export interface ResearchFilings {
+  data: ResearchFiling[];
+  page: ResearchCatalogue["page"];
+  source: ResearchSource;
+}
+
 export interface ResearchSummary {
   data: {
     total: number;
     byStatus: Record<ResearchStatus, number>;
     byBoard: Record<ResearchBoard, number>;
-    withGmp: number;
     coverage: string;
   };
   source: ResearchSource;
@@ -165,13 +201,32 @@ function arr(v: unknown, path: string, max: number): unknown[] {
   return v;
 }
 
-function gmp(v: unknown, path: string): ResearchGmp | null {
-  if (v === null) return null;
+function basis(v: unknown, path: string): ResearchDateBasis {
+  return v === null ? null : oneOf(v, path, ["confirmed", "scheduled"] as const);
+}
+
+function document(v: unknown, path: string): ResearchDocument {
   const o = obj(v, path);
   return {
-    premiumPaise: int(o.premiumPaise, `${path}.premiumPaise`),
-    percentage: npattern(o.percentage, `${path}.percentage`, DECIMAL),
-    observedAt: npattern(o.observedAt, `${path}.observedAt`, INSTANT),
+    type: oneOf(o.type, `${path}.type`, RESEARCH_DOCUMENT_TYPES),
+    title: str(o.title, `${path}.title`, 300),
+    url: httpsUrl(o.url, `${path}.url`),
+    filedOn: npattern(o.filedOn, `${path}.filedOn`, DATE),
+    version: int(o.version, `${path}.version`, 1),
+    acquisition: oneOf(o.acquisition, `${path}.acquisition`, ["linked", "stored"] as const),
+    sourceName: str(o.sourceName, `${path}.sourceName`, 100),
+    firstSeenAt: pattern(o.firstSeenAt, `${path}.firstSeenAt`, INSTANT),
+    lastSeenAt: pattern(o.lastSeenAt, `${path}.lastSeenAt`, INSTANT),
+  };
+}
+
+function pageOf(v: unknown): ResearchCatalogue["page"] {
+  const page = obj(v, "$.page");
+  return {
+    page: int(page.page, "$.page.page", 1),
+    pageSize: int(page.pageSize, "$.page.pageSize", 1),
+    totalItems: int(page.totalItems, "$.page.totalItems", 0),
+    totalPages: int(page.totalPages, "$.page.totalPages", 1),
   };
 }
 
@@ -180,6 +235,8 @@ function ipo(v: unknown, path: string): ResearchIpo {
   const band = o.priceBand === null ? null : obj(o.priceBand, `${path}.priceBand`);
   const listing = o.listing === null ? null : obj(o.listing, `${path}.listing`);
   const prov = obj(o.provenance, `${path}.provenance`);
+  const dates = obj(o.dateBasis, `${path}.dateBasis`);
+  const close = o.lastClose === null ? null : obj(o.lastClose, `${path}.lastClose`);
   const priceBand =
     band === null
       ? null
@@ -196,12 +253,17 @@ function ipo(v: unknown, path: string): ResearchIpo {
     closeDate: npattern(o.closeDate, `${path}.closeDate`, DATE),
     allotmentDate: npattern(o.allotmentDate, `${path}.allotmentDate`, DATE),
     listingDate: npattern(o.listingDate, `${path}.listingDate`, DATE),
+    dateBasis: {
+      open: basis(dates.open, `${path}.dateBasis.open`),
+      close: basis(dates.close, `${path}.dateBasis.close`),
+      allotment: basis(dates.allotment, `${path}.dateBasis.allotment`),
+      listing: basis(dates.listing, `${path}.dateBasis.listing`),
+    },
     priceBand,
     issuePricePaise: nint(o.issuePricePaise, `${path}.issuePricePaise`, 0),
     lotSize: nint(o.lotSize, `${path}.lotSize`, 1),
     minInvestmentPaise: nint(o.minInvestmentPaise, `${path}.minInvestmentPaise`, 0),
     issueSizeCrore: npattern(o.issueSizeCrore, `${path}.issueSizeCrore`, DECIMAL),
-    gmp: gmp(o.gmp, `${path}.gmp`),
     subscriptionTotalTimes: npattern(o.subscriptionTotalTimes, `${path}.subscriptionTotalTimes`, DECIMAL),
     listing:
       listing === null
@@ -209,6 +271,13 @@ function ipo(v: unknown, path: string): ResearchIpo {
         : {
             listingPricePaise: nint(listing.listingPricePaise, `${path}.listing.listingPricePaise`, 0),
             listingGainPercent: npattern(listing.listingGainPercent, `${path}.listing.listingGainPercent`, DECIMAL),
+          },
+    lastClose:
+      close === null
+        ? null
+        : {
+            pricePaise: int(close.pricePaise, `${path}.lastClose.pricePaise`, 1),
+            tradingDate: pattern(close.tradingDate, `${path}.lastClose.tradingDate`, DATE),
           },
     provenance: {
       provider: str(prov.provider, `${path}.provenance.provider`, 40),
@@ -220,7 +289,7 @@ function ipo(v: unknown, path: string): ResearchIpo {
 
 function section<T>(v: unknown, path: string, value: (v: unknown, path: string) => T): ResearchSection<T> {
   const o = obj(v, path);
-  const status = oneOf(o.status, `${path}.status`, ["available", "not-in-plan", "unavailable"] as const);
+  const status = oneOf(o.status, `${path}.status`, ["available", "unavailable"] as const);
   if (status === "available") return { status, value: value(o.value, `${path}.value`) };
   return { status };
 }
@@ -233,22 +302,28 @@ function source(v: unknown, path: string): ResearchSource {
     attributionUrl: httpsUrl(o.attributionUrl, `${path}.attributionUrl`),
     fetchedAt: pattern(o.fetchedAt, `${path}.fetchedAt`, INSTANT),
     stale: bool(o.stale, `${path}.stale`),
-    plan: nstr(o.plan, `${path}.plan`, 40),
     quarantined: int(o.quarantined, `${path}.quarantined`, 0),
   };
 }
 
 export function parseResearchCatalogue(body: unknown): ResearchCatalogue {
   const o = obj(body, "$");
-  const page = obj(o.page, "$.page");
   return {
     data: arr(o.data, "$.data", 50).map((row, i) => ipo(row, `$.data[${i}]`)),
-    page: {
-      page: int(page.page, "$.page.page", 1),
-      pageSize: int(page.pageSize, "$.page.pageSize", 1),
-      totalItems: int(page.totalItems, "$.page.totalItems", 0),
-      totalPages: int(page.totalPages, "$.page.totalPages", 1),
-    },
+    page: pageOf(o.page),
+    source: source(o.source, "$.source"),
+  };
+}
+
+export function parseResearchFilings(body: unknown): ResearchFilings {
+  const o = obj(body, "$");
+  return {
+    data: arr(o.data, "$.data", 50).map((row, i) => {
+      const path = `$.data[${i}]`;
+      const f = obj(row, path);
+      return { ...document(f, path), company: str(f.company, `${path}.company`, 300), ipoId: npattern(f.ipoId, `${path}.ipoId`, IPO_ID) };
+    }),
+    page: pageOf(o.page),
     source: source(o.source, "$.source"),
   };
 }
@@ -267,6 +342,7 @@ export function parseResearchDetail(body: unknown): ResearchDetail {
       exchanges: nstr(d.exchanges, "$.data.exchanges", 200),
       nseSymbol: nstr(d.nseSymbol, "$.data.nseSymbol", 40),
       bseScripCode: nstr(d.bseScripCode, "$.data.bseScripCode", 40),
+      isin: nstr(d.isin, "$.data.isin", 40),
       subscription: section(d.subscription, "$.data.subscription", (v, p) => {
         const s = obj(v, p);
         return {
@@ -281,16 +357,15 @@ export function parseResearchDetail(body: unknown): ResearchDetail {
           }),
         };
       }),
-      gmpHistory: section(d.gmpHistory, "$.data.gmpHistory", (v, p) =>
-        arr(v, p, 400).map((pt, i) => {
-          const po = obj(pt, `${p}[${i}]`);
-          return {
-            date: pattern(po.date, `${p}[${i}].date`, DATE),
-            premiumPaise: nint(po.premiumPaise, `${p}[${i}].premiumPaise`),
-            percentage: npattern(po.percentage, `${p}[${i}].percentage`, DECIMAL),
-          };
-        }),
-      ),
+      documents: arr(d.documents, "$.data.documents", 100).map((v, i) => document(v, `$.data.documents[${i}]`)),
+      citations: arr(d.citations, "$.data.citations", 1_000).map((v, i) => {
+        const c = obj(v, `$.data.citations[${i}]`);
+        return {
+          field: str(c.field, `$.data.citations[${i}].field`, 120),
+          url: httpsUrl(c.url, `$.data.citations[${i}].url`),
+          locator: nstr(c.locator, `$.data.citations[${i}].locator`, 200),
+        };
+      }),
     },
     source: source(o.source, "$.source"),
   };
@@ -311,7 +386,6 @@ export function parseResearchSummary(body: unknown): ResearchSummary {
         listed: int(st.listed, "$.data.byStatus.listed", 0),
       },
       byBoard: { mainboard: int(bd.mainboard, "$.data.byBoard.mainboard", 0), sme: int(bd.sme, "$.data.byBoard.sme", 0) },
-      withGmp: int(d.withGmp, "$.data.withGmp", 0),
       coverage: str(d.coverage, "$.data.coverage", 300),
     },
     source: source(o.source, "$.source"),

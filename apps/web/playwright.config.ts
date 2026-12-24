@@ -38,9 +38,6 @@ export default defineConfig({
       env: {
         IPOSTAT_API_URL: "http://127.0.0.1:4199",
         IPOSTAT_API_TOKEN: E2E_RESEARCH_TOKEN,
-        // A07 (local only): the live IPO Guru widget check is opt-in, so the
-        // default suite never contacts a third party.
-        ...(process.env.IPOSTAT_E2E_LIVE_WIDGET === "1" ? { IPOSTAT_IPOGURU_WIDGET: "enabled" } : {}),
       },
     },
   ],

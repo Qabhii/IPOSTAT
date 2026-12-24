@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResearchClient } from "@/lib/research/client";
-import { fixtureDetail, stubClient } from "@/test-support/researchFixtures";
+import { FIXTURE_RHP_URL, fixtureDetail, stubClient } from "@/test-support/researchFixtures";
 
 let client: ResearchClient & { requests: unknown[] };
 vi.mock("@/lib/research/client", () => ({ researchClient: () => client }));
@@ -23,24 +23,24 @@ beforeEach(() => {
 });
 
 describe("IpoDetailPage", () => {
-  it("renders the research layout: summary band, subscription, dates, GMP, issue details and source", async () => {
+  it("renders the research layout: summary band, subscription, dates, issue details, documents and source", async () => {
     await renderDetail();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Fixture Alpha Test Ltd");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(within(crumbs).getByRole("link", { name: "IPO Explorer" })).toHaveAttribute("href", "/ipos");
     const band = screen.getByRole("banner");
-    for (const label of ["Price band", "Lot size", "Open date", "Close date"]) expect(within(band).getByText(label)).toBeInTheDocument();
+    for (const label of ["Price band", "Lot size", "Opens", "Closes"]) expect(within(band).getByText(label)).toBeInTheDocument();
     expect(within(band).getByText("₹140 – ₹148")).toBeInTheDocument();
     expect(within(band).getByText("101 shares")).toBeInTheDocument();
-    for (const name of ["Subscription by category", "Important dates", "GMP history", "Issue details", "Source and methodology"]) {
+    for (const name of ["Subscription by category", "Important dates", "Issue details", "Official documents", "Source and methodology"]) {
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     }
     expect(screen.getByText("₹14,948")).toBeInTheDocument();
-    expect(screen.getByText("Listing not confirmed yet; expected 27 Nov 2026.")).toBeInTheDocument();
-    expect(screen.getByText("Listing (expected)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Source page/ })).toHaveAttribute("href", "https://www.ipoguru.in/ipo/fixture-alpha-test-ipo");
-    expect(screen.getByText(/Last updated 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
-    expect(screen.getAllByText(/does not predict or guarantee listing price/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Planned for 27 Nov 2026\. No listing result is in the official documents held/)).toBeInTheDocument();
+    expect(screen.getAllByText("planned").length).toBe(4);
+    expect(screen.getByRole("link", { name: /Source page/ })).toHaveAttribute("href", FIXTURE_RHP_URL);
+    expect(screen.getByText(/Last checked 23 Nov 2026, 14:00 IST/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing here is investment advice/)).toBeInTheDocument();
   });
 
   it("shows only published subscription categories as bars, a blank as not published (not zero)", async () => {
@@ -54,24 +54,50 @@ describe("IpoDetailPage", () => {
     expect(within(section).queryByText("NII")).not.toBeInTheDocument();
   });
 
-  it("plots GMP history with a real gap and keeps zero and negative readings", async () => {
-    const { container } = await renderDetail();
-    expect(screen.getByRole("img", { name: /GMP history for Fixture Alpha Test Ltd/ })).toBeInTheDocument();
-    expect(container.querySelectorAll("polyline").length).toBeGreaterThanOrEqual(2);
-    const table = screen.getByRole("table", { name: "Daily GMP readings" });
-    expect(within(table).getByText("No reading that day")).toBeInTheDocument();
-    expect(within(table).getByText("₹0")).toBeInTheDocument();
-    expect(within(table).getByText("-₹12.50")).toBeInTheDocument();
+  it("lists every filed version with its date, type and official link", async () => {
+    await renderDetail();
+    const table = screen.getByRole("table", { name: "Offer documents filed for this issue" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Red herring prospectus");
+    expect(rows[0]).toHaveTextContent("16 Nov 2026");
+    expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", FIXTURE_RHP_URL);
+    expect(rows[1]).toHaveTextContent("Draft red herring prospectus (version 2)");
   });
 
-  it("says when a section is outside the data plan, instead of showing it empty", async () => {
+  it("says where each figure was read", async () => {
+    await renderDetail();
+    const sources = screen.getByText("Where each figure comes from").closest("details")!;
+    expect(sources).toHaveTextContent("Planned opening date:Cover page, offer programme");
+    expect(sources).toHaveTextContent("Price band, high:location not recorded");
+  });
+
+  it("does not mark confirmed dates as planned, and shows a close only with its trading date", async () => {
     client = stubClient({
-      detail: fixtureDetail({ gmpHistory: { status: "not-in-plan" }, subscription: { status: "unavailable" } }),
+      detail: fixtureDetail({
+        status: "listed",
+        listingConfirmed: true,
+        dateBasis: { open: "confirmed", close: "confirmed", allotment: "confirmed", listing: "confirmed" },
+        listing: { listingPricePaise: 15_000, listingGainPercent: null },
+        lastClose: { pricePaise: 15_525, tradingDate: "2026-12-01" },
+      }),
     });
     await renderDetail();
-    expect(screen.getByText(/GMP history is not included in IPO STAT’s current data plan/)).toBeInTheDocument();
-    expect(screen.getByText(/Subscription figures are unavailable from the provider right now/)).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: /GMP history/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("planned")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("banner")).getByText("Opened")).toBeInTheDocument();
+    expect(screen.getByText("₹155.25")).toHaveTextContent("on 1 Dec 2026");
+  });
+
+  it("labels a calculated minimum investment as calculated", async () => {
+    client = stubClient({ detail: fixtureDetail({ minInvestmentPaise: null }) });
+    await renderDetail();
+    expect(screen.getByText("₹14,948")).toHaveTextContent("Calculated: minimum bid × top of price band");
+  });
+
+  it("says plainly when subscription figures or documents are missing", async () => {
+    client = stubClient({ detail: fixtureDetail({ subscription: { status: "unavailable" }, documents: [], citations: [] }) });
+    await renderDetail();
+    expect(screen.getByText(/Subscription figures are published by the exchanges/)).toBeInTheDocument();
+    expect(screen.getByText(/No filing for this company is in the official lists/)).toBeInTheDocument();
   });
 
   it("returns 404 for unknown ids, including the retired demo ids", async () => {
@@ -84,7 +110,7 @@ describe("IpoDetailPage", () => {
     client = stubClient({ detail: "provider-not-configured" });
     const { container } = await renderDetail();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("IPO research");
-    expect(screen.getByText("IPO data source not connected yet")).toBeInTheDocument();
+    expect(screen.getByText("No IPO data has been collected yet")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/₹\d/);
   });
 

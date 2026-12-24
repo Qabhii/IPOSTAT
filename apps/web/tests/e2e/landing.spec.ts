@@ -88,7 +88,7 @@ test("homepage: premium composition renders with a research preview and snapshot
   const preview = page.getByRole("figure");
   await expect(preview).toBeVisible();
   await expect(preview.getByRole("link", { name: /Open full research/ })).toHaveAttribute("href", /\/ipos\/ipo_[a-z2-7]{20}$/);
-  for (const name of ["Highest latest GMP", "Upcoming IPOs", "Subscription snapshot"]) {
+  for (const name of ["Latest official filings", "Upcoming IPOs", "Subscription snapshot"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   for (const name of ["Open now", "Opening soon", "Recently closed", "Recently listed"]) {

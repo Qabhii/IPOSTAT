@@ -2,7 +2,7 @@ import Link from "next/link";
 
 const TABS = [
   { href: "/ipos", label: "All IPOs" },
-  { href: "/ipos/gmp", label: "GMP" },
+  { href: "/ipos/filings", label: "Official filings" },
   { href: "/ipos/compare", label: "Compare" },
 ] as const;
 

@@ -27,18 +27,15 @@ describe("Compare page", () => {
     expect(client.requests.filter((r) => typeof r === "string" && r.startsWith("ipo_"))).toEqual([A]);
   });
 
-  it("compares selected IPOs side by side, with GMP reading times and labelled movement", async () => {
+  it("compares selected IPOs side by side", async () => {
     await render_({ a: A, b: B });
     const table = screen.getByRole("table", { name: "Comparison of the selected IPOs" });
-    const gmpRow = within(table).getByRole("rowheader", { name: "Latest GMP (unofficial)" }).closest("tr")!;
-    expect(gmpRow).toHaveTextContent("-₹12.50 (-8.45% of cap price)");
-    expect(gmpRow).toHaveTextContent("reported 23 Nov 2026, 12:36 IST");
-    const move = within(table).getByRole("rowheader", { name: "GMP movement (day-wise history)" }).closest("tr")!;
-    expect(move).toHaveTextContent("₹5 → -₹12.50 (-₹17.50)");
-    expect(move).toHaveTextContent("20 Nov 2026 to 23 Nov 2026");
+    const band = within(table).getByRole("rowheader", { name: "Price band" }).closest("tr")!;
+    expect(band).toHaveTextContent("₹140 – ₹148");
+    expect(table).not.toHaveTextContent(/GMP/);
     const listing = within(table).getByRole("rowheader", { name: "Listing outcome" }).closest("tr")!;
     expect(listing).toHaveTextContent("Not listed yet");
-    expect(screen.getByText(/readings taken at different times are not directly comparable/)).toBeInTheDocument();
+    expect(screen.getByText(/Minimum investment is the minimum bid at the issue price/)).toBeInTheDocument();
   });
 
   it("shows a short honest state without data", async () => {

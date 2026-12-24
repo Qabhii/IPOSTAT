@@ -6,21 +6,19 @@ import { ExplorerHeader } from "@/components/ipos/ExplorerHeader";
 import { IpoCardList } from "@/components/ipos/IpoCardList";
 import { IpoFilterBar } from "@/components/ipos/IpoFilterBar";
 import { IpoSearchForm } from "@/components/ipos/IpoSearchForm";
+import { ListingDate } from "@/components/ipos/ListingDate";
 import { SortableHeader } from "@/components/ipos/SortableHeader";
 import { buildExplorerHref, buildSortHref, sortIndicator } from "@/components/ipos/explorerLinks";
-import { IPOGuruGMPWidget } from "@/components/ipos/IPOGuruGMPWidget";
-import { isIpoGuruWidgetEnabled } from "@/components/ipos/ipoGuruWidget";
 import { PageContainer } from "@/components/PageContainer";
 import {
-  GMP_DISCLAIMER,
-  GmpCell,
+  MISSING_NOTE,
   MissingValue,
   SHORT_STATE,
   SourceAttribution,
 } from "@/components/research/ResearchStates";
 import { researchClient } from "@/lib/research/client";
 import { toCatalogueRequest } from "@/lib/research/explorer";
-import { formatCrore, formatDate, formatPriceBand, formatTimes, STATUS_LABELS } from "@/lib/research/format";
+import { formatCrore, formatDate, formatPriceBand, formatRupees, STATUS_LABELS } from "@/lib/research/format";
 
 function cellOrMissing(value: string | null, label?: string) {
   return value === null ? <MissingValue {...(label ? { label } : {})} /> : <span className="whitespace-nowrap">{value}</span>;
@@ -43,7 +41,7 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
       <ExplorerHeader
         active="/ipos"
         title="IPO Explorer"
-        intro="Indian Mainboard and SME IPOs from the data provider named with the results, with the time each figure was last updated."
+        intro="Indian Mainboard and SME IPOs, read from the offer documents companies file with SEBI."
       />
 
       <PageContainer>
@@ -128,11 +126,15 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
                         header: "Issue size",
                         render: (ipo) => cellOrMissing(ipo.issueSizeCrore === null ? null : formatCrore(ipo.issueSizeCrore)),
                       },
-                      { key: "gmp", header: "GMP (unofficial)", render: (ipo) => <GmpCell gmp={ipo.gmp} /> },
                       {
-                        key: "subscribed",
-                        header: "Subscribed",
-                        render: (ipo) => cellOrMissing(ipo.subscriptionTotalTimes === null ? null : formatTimes(ipo.subscriptionTotalTimes)),
+                        key: "issuePrice",
+                        header: "Issue price",
+                        render: (ipo) => cellOrMissing(ipo.issuePricePaise === null ? null : formatRupees(ipo.issuePricePaise), "Not fixed yet"),
+                      },
+                      {
+                        key: "listing",
+                        header: "Listing",
+                        render: (ipo) => <ListingDate ipo={ipo} />,
                       },
                     ]}
                   />
@@ -172,38 +174,12 @@ export default async function IpoExplorerPage({ searchParams }: { searchParams: 
                       <SourceAttribution source={result.value.source} />
                     </>
                   ) : null}
-                  <p className="text-xs leading-relaxed text-ink-600">{GMP_DISCLAIMER}</p>
+                  <p className="text-xs leading-relaxed text-ink-600">{MISSING_NOTE}</p>
                 </div>
               </>
             }
           </section>
 
-          {isIpoGuruWidgetEnabled(process.env) ? (
-          <section
-            aria-labelledby="live-gmp-heading"
-            className="rounded-lg border border-paper-300 bg-white p-5 shadow-sm sm:p-6"
-          >
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
-              <div className="lg:order-2">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-ink-600">
-                  Third-party widget · Unofficial
-                </p>
-                <h2 id="live-gmp-heading" className="mt-2 font-display text-2xl font-semibold text-ink-950">
-                  Live grey market premium
-                </h2>
-                <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-600">
-                  A panel hosted by IPO Guru and displayed unchanged. IPO STAT does not read, store or
-                  verify its figures, and they are separate from the IPO list above. Grey market premium
-                  is an informal, unregulated indication that often changes and has no fixed relationship
-                  with listing prices.
-                </p>
-              </div>
-              <div className="lg:order-1">
-                <IPOGuruGMPWidget enabled={isIpoGuruWidgetEnabled(process.env)} type="all" rows={8} theme="light" />
-              </div>
-            </div>
-          </section>
-          ) : null}
         </div>
       </PageContainer>
     </>

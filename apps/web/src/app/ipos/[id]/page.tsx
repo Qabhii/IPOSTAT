@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import type { ResearchIpoDetail } from "@ipo-stat/contracts";
 import { MetricStat } from "@ipo-stat/ui";
 import { PageContainer } from "@/components/PageContainer";
-import { CurrentGmp, GmpHistory, IssueFacts, IssueTimeline, ListingResult } from "@/components/research/IpoDetailSections";
-import { GMP_DISCLAIMER, ResearchUnavailableNotice, SourceAttribution } from "@/components/research/ResearchStates";
+import { FactSources, OfficialDocuments } from "@/components/research/OfficialDocuments";
+import { IssueFacts, IssueTimeline, ListingResult } from "@/components/research/IpoDetailSections";
+import { ResearchUnavailableNotice, SourceAttribution } from "@/components/research/ResearchStates";
 import { SubscriptionBars } from "@/components/research/SubscriptionBars";
 import { researchClient } from "@/lib/research/client";
 import { formatDate, formatInstantIst, formatPriceBand, formatTimes, STATUS_LABELS } from "@/lib/research/format";
@@ -49,8 +50,8 @@ function SummaryBand({ ipo }: { ipo: ResearchIpoDetail | null }) {
             <div className="mt-8 grid gap-6 rounded-lg border border-ink-800 bg-ink-900 p-5 sm:grid-cols-2 lg:grid-cols-4">
               <MetricStat tone="dark" label="Price band" value={formatPriceBand(ipo.priceBand) ?? "Not announced"} />
               <MetricStat tone="dark" label="Lot size" value={ipo.lotSize === null ? "Not announced" : `${ipo.lotSize.toLocaleString("en-IN")} shares`} />
-              <MetricStat tone="dark" label="Open date" value={formatDate(ipo.openDate) ?? "Not announced"} />
-              <MetricStat tone="dark" label="Close date" value={formatDate(ipo.closeDate) ?? "Not announced"} />
+              <MetricStat tone="dark" label={ipo.dateBasis.open === "confirmed" ? "Opened" : "Opens"} value={formatDate(ipo.openDate) ?? "Not announced"} />
+              <MetricStat tone="dark" label={ipo.dateBasis.close === "confirmed" ? "Closed" : "Closes"} value={formatDate(ipo.closeDate) ?? "Not announced"} />
             </div>
           </>
         ) : null}
@@ -79,7 +80,6 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ id: 
 
   const { data: ipo, source } = result.value;
   const subscription = ipo.subscription;
-  const updated = formatInstantIst(source.fetchedAt);
   return (
     <>
       <SummaryBand ipo={ipo} />
@@ -101,11 +101,7 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ id: 
                 </>
               ) : (
                 <p role="status" className="text-sm text-ink-600">
-                  {subscription.status === "not-in-plan"
-                    ? "Category-wise subscription is not included in IPO STAT's current data plan."
-                    : subscription.status === "unavailable"
-                      ? "Subscription figures are unavailable from the provider right now."
-                      : "Bidding figures have not been published yet."}
+                  Subscription figures are published by the exchanges and are not in the offer documents IPO STAT holds, so none are shown.
                 </p>
               )}
             </section>
@@ -121,23 +117,21 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ id: 
             </section>
           </div>
 
-          <section aria-labelledby="gmp-heading" className={card}>
-            <h2 id="gmp-heading" className={`${heading} mb-5`}>
-              GMP history
-            </h2>
-            <div className="mb-6">
-              <CurrentGmp ipo={ipo} />
-            </div>
-            <GmpHistory name={ipo.name} history={ipo.gmpHistory} />
-          </section>
+          <div className="space-y-6">
+            <section aria-labelledby="issue-heading" className={card}>
+              <h2 id="issue-heading" className={`${heading} mb-5`}>
+                Issue details
+              </h2>
+              <IssueFacts ipo={ipo} />
+            </section>
+            <section aria-labelledby="documents-heading" className={card}>
+              <h2 id="documents-heading" className={`${heading} mb-5`}>
+                Official documents
+              </h2>
+              <OfficialDocuments documents={ipo.documents} />
+            </section>
+          </div>
         </div>
-
-        <section aria-labelledby="issue-heading" className={`${card} mt-6`}>
-          <h2 id="issue-heading" className={`${heading} mb-5`}>
-            Issue details
-          </h2>
-          <IssueFacts ipo={ipo} />
-        </section>
 
         <section aria-labelledby="methodology-heading" className={`${card} mt-6`}>
           <h2 id="methodology-heading" className={`${heading} mb-3`}>
@@ -146,9 +140,11 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ id: 
           <div className="max-w-3xl space-y-3 text-sm leading-relaxed text-ink-600">
             <SourceAttribution source={source} sourceUrl={ipo.provenance.sourceUrl} />
             <p>
-              Figures are shown as the provider published them{updated ? `, as of ${updated}` : ""}. Values the provider
-              has not published are marked as missing and are never treated as zero. {GMP_DISCLAIMER}
+              Figures are read from the official documents listed above. A figure those documents do not state is marked as
+              missing and is never treated as zero. Dates marked &ldquo;planned&rdquo; come from the published timetable and can
+              change. Nothing here is investment advice.
             </p>
+            <FactSources ipo={ipo} />
           </div>
         </section>
       </PageContainer>

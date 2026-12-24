@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ResearchIpo } from "@ipo-stat/contracts";
-import { GmpCell, MissingValue } from "@/components/research/ResearchStates";
-import { formatCrore, formatDate, formatPriceBand, formatTimes, STATUS_LABELS } from "@/lib/research/format";
+import { MissingValue } from "@/components/research/ResearchStates";
+import { formatCrore, formatDate, formatPriceBand, formatRupees, STATUS_LABELS } from "@/lib/research/format";
+import { ListingDate } from "./ListingDate";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -40,10 +41,10 @@ export function IpoCardList({ rows, emptyMessage }: { rows: ResearchIpo[]; empty
             <Row label="Price band">{formatPriceBand(ipo.priceBand) ?? <MissingValue label="Not announced" />}</Row>
             <Row label="Lot size">{ipo.lotSize === null ? <MissingValue label="Not announced" /> : `${ipo.lotSize.toLocaleString("en-IN")} shares`}</Row>
             <Row label="Issue size">{ipo.issueSizeCrore === null ? <MissingValue /> : formatCrore(ipo.issueSizeCrore)}</Row>
-            <Row label="GMP (unofficial)">
-              <GmpCell gmp={ipo.gmp} />
+            <Row label="Issue price">{ipo.issuePricePaise === null ? <MissingValue label="Not fixed yet" /> : formatRupees(ipo.issuePricePaise)}</Row>
+            <Row label="Listing">
+              <ListingDate ipo={ipo} />
             </Row>
-            <Row label="Subscribed">{ipo.subscriptionTotalTimes === null ? <MissingValue /> : formatTimes(ipo.subscriptionTotalTimes)}</Row>
           </dl>
         </li>
       ))}

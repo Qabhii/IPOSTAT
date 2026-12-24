@@ -1,6 +1,6 @@
-import type { ResearchGmp, ResearchSource } from "@ipo-stat/contracts";
+import type { ResearchDocument, ResearchSource } from "@ipo-stat/contracts";
 import type { ResearchFailure } from "@/lib/research/client";
-import { formatGmpAmount, formatInstantIst, formatPercent } from "@/lib/research/format";
+import { formatInstantIst } from "@/lib/research/format";
 
 const MESSAGES: Record<Exclude<ResearchFailure, "not-found">, { title: string; body: string }> = {
   "not-connected": {
@@ -8,12 +8,12 @@ const MESSAGES: Record<Exclude<ResearchFailure, "not-found">, { title: string; b
     body: "This environment is not connected to the IPO STAT research service, so no IPO records are shown. IPO STAT does not show estimated or substitute figures in their place.",
   },
   "provider-not-configured": {
-    title: "IPO data source not connected yet",
-    body: "IPO STAT's research service is running, but its IPO data source is not connected yet. Until then no IPO records are shown, and no estimated or substitute figures are used.",
+    title: "No IPO data has been collected yet",
+    body: "IPO STAT's research service is running, but no official records have been collected yet. No estimated or substitute figures are used.",
   },
   unavailable: {
     title: "IPO data is temporarily unavailable",
-    body: "The data provider could not be reached and no recent copy is available. Nothing is shown rather than outdated or substitute figures. Please try again shortly.",
+    body: "The research service could not be reached. Nothing is shown rather than substitute figures. Please try again shortly.",
   },
   "invalid-response": {
     title: "IPO data could not be verified",
@@ -61,13 +61,13 @@ export function MissingValue({ label = "Not published" }: { label?: string }) {
 const linkClass =
   "inline-flex min-h-6 items-center font-medium text-brand-800 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
 
-/** Provider credit (required by IPO Guru's API terms), fetch time and staleness. */
+/** Source credit, last successful check and staleness. */
 export function SourceAttribution({ source, sourceUrl }: { source: ResearchSource; sourceUrl?: string | null }) {
   const fetched = formatInstantIst(source.fetchedAt);
   return (
     <div className="space-y-1 text-xs leading-relaxed text-ink-600">
       <p>
-        Data by{" "}
+        Source:{" "}
         <a href={source.attributionUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>
           {source.providerName}
           <span className="sr-only"> (opens in a new tab)</span>
@@ -80,32 +80,26 @@ export function SourceAttribution({ source, sourceUrl }: { source: ResearchSourc
             </a>
           </>
         ) : null}
-        {fetched ? <> · Last updated {fetched}</> : null}
+        {fetched ? <> · Last checked {fetched}</> : null}
       </p>
       {source.stale ? (
         <p role="status" className="font-medium text-amber-800">
-          These figures are from the last successful update shown above and may be out of date. They are collected on a schedule, not in real time.
+          These records are from the last successful check shown above and may be out of date.
         </p>
       ) : null}
     </div>
   );
 }
 
-/** Latest GMP for a table cell: signed amount, percentage and the unofficial label. */
-export function GmpCell({ gmp }: { gmp: ResearchGmp | null }) {
-  if (!gmp) return <MissingValue label="No GMP reported" />;
-  const observed = gmp.observedAt ? formatInstantIst(gmp.observedAt) : null;
+/** Opens the official copy of a filing. The accessible name says which document it is. */
+export function DocumentLink({ document }: { document: ResearchDocument }) {
   return (
-    <span className="whitespace-nowrap">
-      <span className="font-medium text-ink-900">{formatGmpAmount(gmp)}</span>
-      {gmp.percentage !== null ? <span className="text-ink-600"> ({formatPercent(gmp.percentage)})</span> : null}
-      <span className="sr-only">
-        {" "}
-        unofficial grey market premium{observed ? `, reported ${observed}` : ""}
-      </span>
-    </span>
+    <a href={document.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
+      Open<span className="sr-only"> {document.title} (opens in a new tab)</span>
+    </a>
   );
 }
 
-export const GMP_DISCLAIMER =
-  "GMP (grey market premium) is unofficial and unregulated. It is not published by any exchange or regulator, does not predict or guarantee listing price or listing gains, and is not investment advice.";
+/** Explains the dash used for a missing figure in the IPO lists. */
+export const MISSING_NOTE =
+  "A dash (—) means the figure is not in the official documents IPO STAT holds for that issue. Price bands and lot sizes are usually announced only shortly before an issue opens. Listing dates marked “expected” are planned dates.";

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ResearchIpo } from "@ipo-stat/contracts";
 import { DataTable } from "@ipo-stat/ui";
-import { GMP_DISCLAIMER, MissingValue, SourceAttribution } from "@/components/research/ResearchStates";
+import { DocumentLink, MissingValue, SourceAttribution } from "@/components/research/ResearchStates";
 import { researchClient, type ResearchFailure } from "@/lib/research/client";
-import { formatDate, formatGmpAmount, formatPercent, formatPriceBand, formatTimes, STATUS_LABELS } from "@/lib/research/format";
-import { CalendarIcon, PeopleIcon, TrendIcon } from "./icons";
+import { DOCUMENT_LABELS, formatDate, formatPriceBand, formatTimes, STATUS_LABELS } from "@/lib/research/format";
+import { CalendarIcon, NoteIcon, PeopleIcon } from "./icons";
 
 const ROWS = 3;
 
@@ -70,14 +70,6 @@ function uniqueById(rows: ResearchIpo[]): ResearchIpo[] {
   return rows.filter((r) => !seen.has(r.id) && seen.add(r.id));
 }
 
-/** Highest latest GMP among open and upcoming IPOs that have a comparable (percentage) reading. */
-export function rankLatestGmp(rows: ResearchIpo[], limit: number): ResearchIpo[] {
-  return uniqueById(rows)
-    .filter((r) => r.gmp !== null && r.gmp.percentage !== null)
-    .sort((a, b) => Number(b.gmp!.percentage) - Number(a.gmp!.percentage) || a.name.localeCompare(b.name))
-    .slice(0, limit);
-}
-
 /**
  * Home-page market snapshot (original three-card composition), filled only
  * from the research service. Each card keeps its place and shows a short
@@ -85,22 +77,21 @@ export function rankLatestGmp(rows: ResearchIpo[], limit: number): ResearchIpo[]
  */
 export async function MarketSnapshot() {
   const client = researchClient();
-  const [summary, open, upcoming, closed] = await Promise.all([
+  const [summary, filings, open, upcoming, closed] = await Promise.all([
     client.summary(),
+    client.filings({ pageSize: ROWS }),
     client.catalogue({ status: "open", sort: "closeDate", dir: "asc", pageSize: 50 }),
     client.catalogue({ status: "upcoming", sort: "openDate", dir: "asc", pageSize: 50 }),
     client.catalogue({ status: "closed", sort: "closeDate", dir: "desc", pageSize: ROWS }),
   ]);
-  const failureOf = (r: typeof open) => (r.ok ? null : CARD_STATE[r.failure === "not-found" ? "invalid-response" : r.failure]);
+  const failureOf = (r: typeof open | typeof filings) => (r.ok ? null : CARD_STATE[r.failure === "not-found" ? "invalid-response" : r.failure]);
 
-  const gmpFailure = failureOf(open) ?? failureOf(upcoming);
-  const gmpRows = open.ok && upcoming.ok ? rankLatestGmp([...open.value.data, ...upcoming.value.data], ROWS) : [];
   const upcomingRows = upcoming.ok ? upcoming.value.data.slice(0, ROWS) : [];
   const subscriptionRows = uniqueById([...(open.ok ? open.value.data : []), ...(closed.ok ? closed.value.data : [])])
     .filter((r) => r.subscriptionTotalTimes !== null)
     .slice(0, ROWS);
   const subscriptionFailure = failureOf(open) ?? failureOf(closed);
-  const source = [open, upcoming, closed].find((r) => r.ok);
+  const source = [filings, open, upcoming, closed].find((r) => r.ok);
 
   return (
     <section aria-labelledby="snapshot-heading" className="border-t border-paper-200 bg-paper-100">
@@ -110,7 +101,7 @@ export async function MarketSnapshot() {
           <h2 id="snapshot-heading" className="mt-3 font-display text-3xl font-semibold leading-tight text-ink-950">
             IPO market at a glance
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-ink-600">{GMP_DISCLAIMER}</p>
+          <p className="mt-3 text-sm leading-relaxed text-ink-600">Read from the offer documents companies file with SEBI. Nothing here is investment advice.</p>
         </div>
 
         {summary.ok ? (
@@ -131,29 +122,29 @@ export async function MarketSnapshot() {
         ) : null}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <SnapshotCard id="snapshot-gmp" title="Highest latest GMP" Icon={TrendIcon} viewAllHref="/ipos?status=open">
-            {gmpFailure ? (
-              <CardState message={gmpFailure} />
+          <SnapshotCard id="snapshot-filings" title="Latest official filings" Icon={NoteIcon} viewAllHref="/ipos/filings">
+            {failureOf(filings) ? (
+              <CardState message={failureOf(filings)!} />
             ) : (
               <DataTable
                 compact
-                caption="Open and upcoming IPOs with the highest latest GMP, as a percentage of the cap price"
-                emptyMessage="No GMP reported for current IPOs."
-                rows={gmpRows}
-                rowKey={(r) => r.id}
+                caption="Offer documents most recently filed with SEBI"
+                emptyMessage="No filings collected yet."
+                rows={filings.ok ? filings.value.data : []}
+                rowKey={(f) => f.url}
                 columns={[
-                  { key: "ipo", header: "IPO", render: nameCell },
-                  { key: "band", header: "Price band", render: (r) => formatPriceBand(r.priceBand) ?? <MissingValue label="Not announced" /> },
                   {
-                    key: "gmp",
-                    header: "Latest GMP",
-                    align: "right",
-                    render: (r) => (
-                      <span className="whitespace-nowrap font-semibold text-brand-800">
-                        {formatGmpAmount(r.gmp!)} <span className="font-normal text-ink-600">({formatPercent(r.gmp!.percentage!)})</span>
+                    key: "company",
+                    header: "Company",
+                    render: (f) => (
+                      <span className="flex flex-col">
+                        <span className="font-medium text-ink-900">{f.company}</span>
+                        <span className="text-xs text-ink-600">{DOCUMENT_LABELS[f.type]}</span>
                       </span>
                     ),
                   },
+                  { key: "filed", header: "Filed", render: (f) => formatDate(f.filedOn) ?? <MissingValue /> },
+                  { key: "link", header: "Copy", align: "right", render: (f) => <DocumentLink document={f} /> },
                 ]}
               />
             )}
@@ -185,7 +176,7 @@ export async function MarketSnapshot() {
               <DataTable
                 compact
                 caption="Overall subscription for current and recently closed IPOs"
-                emptyMessage="No subscription figures published yet."
+                emptyMessage="Exchange subscription figures are not collected yet."
                 rows={subscriptionRows}
                 rowKey={(r) => r.id}
                 columns={[

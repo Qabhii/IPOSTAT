@@ -3,23 +3,22 @@ import Link from "next/link";
 import { RESEARCH_IPO_ID, type RawExplorerParams, type ResearchIpoDetail, type ResearchSource } from "@ipo-stat/contracts";
 import { ExplorerHeader } from "@/components/ipos/ExplorerHeader";
 import { PageContainer } from "@/components/PageContainer";
-import { GMP_DISCLAIMER, MissingValue, SHORT_STATE, SourceAttribution } from "@/components/research/ResearchStates";
+import { MISSING_NOTE, MissingValue, SHORT_STATE, SourceAttribution } from "@/components/research/ResearchStates";
 import { researchClient } from "@/lib/research/client";
 import {
   formatCrore,
   formatDate,
-  formatGmpAmount,
-  formatInstantIst,
   formatPercent,
   formatPriceBand,
   formatRupees,
   formatTimes,
+  minimumOutlay,
   STATUS_LABELS,
 } from "@/lib/research/format";
 
 export const metadata: Metadata = {
   title: "Compare IPOs",
-  description: "Compare two or three Indian IPOs side by side: issue terms, unofficial GMP and its movement, subscription and listing outcome.",
+  description: "Compare two or three Indian IPOs side by side: dates, price, lot size, issue size and listing outcome.",
 };
 
 const SLOTS = ["a", "b", "c"] as const;
@@ -34,16 +33,6 @@ function selectedIds(raw: RawExplorerParams): string[] {
   return ids;
 }
 
-/** First and last day-wise readings with a value, for a labelled change (never mixed with the current reading). */
-function gmpMovement(ipo: ResearchIpoDetail): { from: string; to: string; fromPaise: number; toPaise: number } | null {
-  if (ipo.gmpHistory.status !== "available") return null;
-  const points = ipo.gmpHistory.value.filter((p) => p.premiumPaise !== null);
-  if (points.length < 2) return null;
-  const first = points[0]!;
-  const last = points[points.length - 1]!;
-  return { from: first.date, to: last.date, fromPaise: first.premiumPaise!, toPaise: last.premiumPaise! };
-}
-
 type Row = { label: string; render: (ipo: ResearchIpoDetail) => React.ReactNode };
 
 const ROWS: Row[] = [
@@ -53,38 +42,14 @@ const ROWS: Row[] = [
   { label: "Price band", render: (i) => formatPriceBand(i.priceBand) ?? <MissingValue label="Not announced" /> },
   { label: "Issue price", render: (i) => (i.issuePricePaise === null ? <MissingValue label="Not fixed yet" /> : formatRupees(i.issuePricePaise)) },
   { label: "Lot size", render: (i) => (i.lotSize === null ? <MissingValue label="Not announced" /> : `${i.lotSize.toLocaleString("en-IN")} shares`) },
-  { label: "Minimum investment", render: (i) => (i.minInvestmentPaise === null ? <MissingValue /> : formatRupees(i.minInvestmentPaise)) },
-  { label: "Issue size", render: (i) => (i.issueSizeCrore === null ? <MissingValue /> : formatCrore(i.issueSizeCrore)) },
   {
-    label: "Latest GMP (unofficial)",
-    render: (i) =>
-      i.gmp ? (
-        <span>
-          {formatGmpAmount(i.gmp)}
-          {i.gmp.percentage !== null ? ` (${formatPercent(i.gmp.percentage)} of cap price)` : ""}
-          <span className="block text-xs text-ink-600">{i.gmp.observedAt ? `reported ${formatInstantIst(i.gmp.observedAt)}` : "report time not published"}</span>
-        </span>
-      ) : (
-        <MissingValue label="No GMP reported" />
-      ),
-  },
-  {
-    label: "GMP movement (day-wise history)",
+    label: "Minimum investment",
     render: (i) => {
-      const m = gmpMovement(i);
-      if (!m) return <MissingValue label={i.gmpHistory.status === "not-in-plan" ? "History not in data plan" : "Not enough history"} />;
-      const change = m.toPaise - m.fromPaise;
-      return (
-        <span>
-          {formatRupees(m.fromPaise)} → {formatRupees(m.toPaise)} ({change > 0 ? "+" : ""}
-          {formatRupees(change)})
-          <span className="block text-xs text-ink-600">
-            {formatDate(m.from)} to {formatDate(m.to)}
-          </span>
-        </span>
-      );
+      const outlay = minimumOutlay(i);
+      return outlay === null ? <MissingValue /> : formatRupees(outlay.paise);
     },
   },
+  { label: "Issue size", render: (i) => (i.issueSizeCrore === null ? <MissingValue /> : formatCrore(i.issueSizeCrore)) },
   {
     label: "Subscription by category",
     render: (i) =>
@@ -97,7 +62,7 @@ const ROWS: Row[] = [
           ))}
         </ul>
       ) : (
-        <MissingValue label={i.subscription.status === "not-in-plan" ? "Not in data plan" : "Not published"} />
+        <MissingValue label="Not published" />
       ),
   },
   {
@@ -131,7 +96,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <ExplorerHeader
         active="/ipos/compare"
         title="Compare IPOs"
-        intro="Choose two or three IPOs to compare issue terms, unofficial GMP and its movement, subscription and listing outcome side by side."
+        intro="Choose two or three IPOs to compare dates, price, lot size, issue size and listing outcome side by side."
       />
       <PageContainer>
         <div className="space-y-6">
@@ -216,11 +181,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
               </div>
             )}
             <div className="mt-5 space-y-3 border-t border-paper-200 pt-5 text-xs leading-relaxed text-ink-600">
-              <p>
-                Each GMP figure shows its own reading time; readings taken at different times are not directly comparable.
-                GMP percentages are relative to each IPO&rsquo;s own cap price. Missing values stay missing.
-              </p>
-              <p>{GMP_DISCLAIMER}</p>
+              <p>{MISSING_NOTE}</p>
+              <p>Minimum investment is the minimum bid at the issue price, or at the top of the price band until the price is fixed.</p>
               {source ? <SourceAttribution source={source} /> : null}
             </div>
           </section>

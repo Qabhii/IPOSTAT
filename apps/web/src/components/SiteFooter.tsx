@@ -17,8 +17,8 @@ export function SiteFooter() {
         <div className="space-y-3">
           <Wordmark />
           <p className="max-w-sm text-sm leading-relaxed">
-            IPO research for Indian Mainboard and SME offerings: price bands, subscription data
-            and GMP history in one place.
+            IPO research for Indian Mainboard and SME offerings: dates, price bands, issue
+            terms and offer documents in one place.
           </p>
         </div>
 
@@ -35,6 +35,11 @@ export function SiteFooter() {
                 IPO Explorer
               </Link>
             </li>
+            <li>
+              <Link href="/ipos/filings" className={linkClass}>
+                Official filings
+              </Link>
+            </li>
           </ul>
         </nav>
 
@@ -47,10 +52,9 @@ export function SiteFooter() {
 
       <div className="border-t border-ink-800">
         <p className="mx-auto max-w-page px-4 py-6 text-xs leading-relaxed sm:px-6 lg:px-8">
-          <strong className="font-semibold text-paper-50">Data and disclaimer.</strong> IPO figures come
-          from the data provider named beside them and are shown with the time they were last updated;
-          when no provider is connected, none are shown. GMP is unofficial and unregulated and does not
-          predict listing prices or gains. Nothing here is investment advice, a recommendation, or an
+          <strong className="font-semibold text-paper-50">Data and disclaimer.</strong> IPO figures are
+          read from the official documents named beside them, and a figure those documents do not state
+          is shown as missing. IPO STAT is not affiliated with SEBI or any exchange. Nothing here is investment advice, a recommendation, or an
           offer to buy or sell securities. IPO STAT does not process IPO applications, payments, loans
           or accounts.
         </p>

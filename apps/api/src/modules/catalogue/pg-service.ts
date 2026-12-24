@@ -9,7 +9,7 @@
 import type pg from "pg";
 import { istDate } from "../ingest/time.ts";
 import type { Board, CatalogueSummary, Citation, DateBasis, DocumentType, FilingRecord, IpoDetailRecord, IpoRecord, IpoStatus, OfficialDocument, SectionStatus, SourceMeta, SubscriptionSnapshot } from "./domain.ts";
-import { compareRecords, deriveStatus, paginate, ResearchNotFound, ResearchUnavailable, STAGE_TYPES, type CatalogueQuery, type FilingsQuery, type Paged, type ResearchReader } from "./query.ts";
+import { compareRecords, deriveStatus, pageInfo, paginate, ResearchNotFound, ResearchUnavailable, STAGE_TYPES, type CatalogueQuery, type FilingsQuery, type Paged, type ResearchReader } from "./query.ts";
 
 const FILINGS_SOURCE = "src_sebi_filings";
 
@@ -201,27 +201,16 @@ export class PgResearchService implements ResearchReader {
     // LIKE wildcards in the search text are matched literally.
     const pattern = query.search ? `%${query.search.replace(/[\\%_]/g, "\\$&")}%` : null;
     const where = [types, pattern];
-    const [total, rows] = await Promise.all([
-      this.#pool.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM ipostat_read.official_document WHERE ($1::text[] IS NULL OR doc_type = ANY ($1)) AND ($2::text IS NULL OR company_name ILIKE $2)",
-        where,
-      ),
-      this.#pool.query<DocumentRow>(
-        "SELECT company_name, ipo_id, doc_type, title, source_url, filed_on::text AS filed_on, version_no, acquisition_status, source_name, first_seen_at, last_seen_at FROM ipostat_read.official_document WHERE ($1::text[] IS NULL OR doc_type = ANY ($1)) AND ($2::text IS NULL OR company_name ILIKE $2) ORDER BY filed_on DESC NULLS LAST, document_id DESC LIMIT $3 OFFSET $4",
-        [...where, query.pageSize, (query.page - 1) * query.pageSize],
-      ),
-    ]);
-    const totalItems = total.rows[0]!.n;
-    return {
-      page: {
-        items: rows.rows.map((r) => ({ ...toDocument(r), company: r.company_name, ipoId: r.ipo_id })),
-        page: query.page,
-        pageSize: query.pageSize,
-        totalItems,
-        totalPages: Math.ceil(totalItems / query.pageSize),
-      },
-      source,
-    };
+    const total = await this.#pool.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM ipostat_read.official_document WHERE ($1::text[] IS NULL OR doc_type = ANY ($1)) AND ($2::text IS NULL OR company_name ILIKE $2)",
+      where,
+    );
+    const info = pageInfo(total.rows[0]!.n, query.page, query.pageSize);
+    const rows = await this.#pool.query<DocumentRow>(
+      "SELECT company_name, ipo_id, doc_type, title, source_url, filed_on::text AS filed_on, version_no, acquisition_status, source_name, first_seen_at, last_seen_at FROM ipostat_read.official_document WHERE ($1::text[] IS NULL OR doc_type = ANY ($1)) AND ($2::text IS NULL OR company_name ILIKE $2) ORDER BY filed_on DESC NULLS LAST, document_id DESC LIMIT $3 OFFSET $4",
+      [...where, info.pageSize, (info.page - 1) * info.pageSize],
+    );
+    return { page: { items: rows.rows.map((r) => ({ ...toDocument(r), company: r.company_name, ipoId: r.ipo_id })), ...info }, source };
   }
 
   #subscription(f: Facts): SectionStatus<SubscriptionSnapshot> {

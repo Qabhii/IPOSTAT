@@ -10,7 +10,7 @@
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResearchClient, ResearchFailure } from "@/lib/research/client";
-import { fixtureCatalogue, fixtureDetail, stubClient } from "@/test-support/researchFixtures";
+import { fixtureCatalogue, fixtureDetail, fixtureFilings, stubClient } from "@/test-support/researchFixtures";
 
 const PROHIBITED = /\b(demo|synthetic|mock(ed)?|prototype|samples?|fixtures?|fake|placeholder|coming soon)\b/i;
 const STUB_RECORD_NAME = /Fixture [A-Z][a-z]+ Test Ltd/g;
@@ -35,10 +35,9 @@ const { default: IposError } = await import("./app/ipos/error");
 const { metadata: rootMeta } = await import("./app/layout");
 const { NavBar } = await import("./components/NavBar");
 const { IpoActivity } = await import("./components/home/IpoActivity");
-const { default: GmpPage } = await import("./app/ipos/gmp/page");
+const { default: FilingsPage, metadata: filingsMeta } = await import("./app/ipos/filings/page");
 const { default: ComparePage } = await import("./app/ipos/compare/page");
 const { SiteFooter } = await import("./components/SiteFooter");
-const { IPOGuruGMPWidget } = await import("./components/ipos/IPOGuruGMPWidget");
 
 function copyOf(container: HTMLElement): string {
   const parts = [container.textContent ?? ""];
@@ -56,12 +55,12 @@ function expectClean(text: string) {
 const FAILURES: ResearchFailure[] = ["not-connected", "provider-not-configured", "unavailable", "invalid-response"];
 
 beforeEach(() => {
-  client = stubClient({ catalogue: fixtureCatalogue(), detail: fixtureDetail() });
+  client = stubClient({ catalogue: fixtureCatalogue(), detail: fixtureDetail(), filings: fixtureFilings() });
 });
 
 describe("user-facing copy has no demo/prototype wording", () => {
   it("site metadata (title, description, Open Graph)", () => {
-    expectClean(JSON.stringify([rootMeta, explorerMeta, detailMeta]));
+    expectClean(JSON.stringify([rootMeta, explorerMeta, detailMeta, filingsMeta]));
     expect(JSON.stringify(rootMeta)).toContain("IPO STAT");
   });
 
@@ -69,11 +68,6 @@ describe("user-facing copy has no demo/prototype wording", () => {
     for (const el of [<NavBar key="n" />, <SiteFooter key="f" />, <IpoNotFound key="i" />, <NotFound key="x" />, <IposError key="e" error={new Error("x")} reset={() => undefined} />]) {
       expectClean(copyOf(render(el).container));
     }
-  });
-
-  it("the third-party widget panel, enabled and disabled", () => {
-    expectClean(copyOf(render(<IPOGuruGMPWidget enabled />).container));
-    expectClean(copyOf(render(<IPOGuruGMPWidget enabled={false} />).container));
   });
 
   it("home page and market snapshot, with data and in every failure state", async () => {
@@ -99,23 +93,23 @@ describe("user-facing copy has no demo/prototype wording", () => {
     }
   });
 
-  it("IPO activity, GMP tab and Compare, with data and without", async () => {
+  it("IPO activity, filings tab and Compare, with data and without", async () => {
     const pages = async () => [
       render(await IpoActivity()).container,
-      render(await GmpPage({ searchParams: Promise.resolve({}) })).container,
+      render(await FilingsPage({ searchParams: Promise.resolve({}) })).container,
       render(await ComparePage({ searchParams: Promise.resolve({ a: "ipo_aaaaaaaaaaaaaaaaaaaa", b: "ipo_bbbbbbbbbbbbbbbbbbbb" }) })).container,
     ];
     for (const c of await pages()) expectClean(copyOf(c));
     for (const failure of FAILURES) {
-      client = stubClient({ catalogue: failure, detail: failure });
+      client = stubClient({ catalogue: failure, detail: failure, filings: failure });
       for (const c of await pages()) expectClean(copyOf(c));
     }
   });
 
-  it("IPO detail, with data, plan-gated sections, and in every failure state", async () => {
+  it("IPO detail, with data, missing sections, and in every failure state", async () => {
     const detail = async () => render(await IpoDetailPage({ params: Promise.resolve({ id: "ipo_aaaaaaaaaaaaaaaaaaaa" }) })).container;
     expectClean(copyOf(await detail()));
-    client = stubClient({ detail: fixtureDetail({ gmpHistory: { status: "not-in-plan" }, subscription: { status: "unavailable" }, gmp: null, listing: null }) });
+    client = stubClient({ detail: fixtureDetail({ subscription: { status: "unavailable" }, documents: [], citations: [], listing: null }) });
     expectClean(copyOf(await detail()));
     for (const failure of FAILURES) {
       client = stubClient({ detail: failure });

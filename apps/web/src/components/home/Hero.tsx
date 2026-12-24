@@ -33,9 +33,8 @@ export async function Hero() {
             <em className="font-semibold text-brand-400">Clarity and Confidence</em> in India
           </h1>
           <p className="mt-6 max-w-lg text-base leading-relaxed text-ink-200 sm:text-lg">
-            Follow price bands, category-wise subscription, and GMP history for Mainboard and SME
-            IPOs in one research workspace, with every figure attributed to its source and
-            time-stamped.
+            Follow dates, price bands, issue terms and offer documents for Mainboard and SME IPOs in
+            one research workspace, with every figure traced to an official document.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link

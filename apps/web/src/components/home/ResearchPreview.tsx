@@ -1,15 +1,13 @@
 import Link from "next/link";
-import { formatSignedPaise } from "@ipo-stat/contracts";
-import { MetricStat, TrendChart } from "@ipo-stat/ui";
+import { MetricStat } from "@ipo-stat/ui";
 import { SubscriptionBars } from "@/components/research/SubscriptionBars";
-import { formatCalendarDate } from "@/lib/format";
-import { formatDate, formatGmpAmount, formatInstantIst, formatPriceBand, STATUS_LABELS } from "@/lib/research/format";
+import { DOCUMENT_LABELS, formatDate, formatInstantIst, formatPriceBand, STATUS_LABELS } from "@/lib/research/format";
 import type { PreviewState } from "@/lib/research/preview";
 
 /** Static labels mirroring the product's sidebar; decorative, not navigation. */
 const SIDEBAR = ["Overview", "IPO Explorer", "Research", "Screeners", "Watchlist", "Dashboard"];
 /** Sections that exist on the full research page. */
-const RESEARCH_SECTIONS = ["Overview", "Subscription", "GMP history", "Source"];
+const RESEARCH_SECTIONS = ["Overview", "Dates", "Documents", "Source"];
 
 const EMPTY_MESSAGE: Record<Exclude<PreviewState["kind"], "ok">, string> = {
   empty: "No current IPO to preview right now.",
@@ -70,10 +68,9 @@ export function ResearchPreview({ preview }: { preview: PreviewState }) {
   }
 
   const { data: ipo, source } = preview.detail;
-  const history = ipo.gmpHistory.status === "available" ? ipo.gmpHistory.value : null;
   const updated = formatInstantIst(source.fetchedAt);
   return (
-    <Shell caption={`Data by ${source.providerName}${updated ? ` · updated ${updated}` : ""} · GMP is unofficial`}>
+    <Shell caption={`Source: ${source.providerName}${updated ? ` · checked ${updated}` : ""}`}>
       <p className="text-xs text-ink-300">
         IPO Explorer <span aria-hidden="true">›</span> {ipo.name}
       </p>
@@ -100,37 +97,24 @@ export function ResearchPreview({ preview }: { preview: PreviewState }) {
           {ipo.subscription.status === "available" && ipo.subscription.value.categories.length > 0 ? (
             <SubscriptionBars subscription={ipo.subscription.value} tone="dark" />
           ) : (
-            <p className="text-xs text-ink-300">Not published yet.</p>
+            <p className="text-xs text-ink-300">Not in the official documents held.</p>
           )}
         </section>
-        <section aria-labelledby="preview-gmp" className="rounded-lg border border-ink-800 p-4">
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="preview-gmp" className="text-sm font-semibold text-paper-50">
-              GMP history
-            </h3>
-            <p className="text-xs text-ink-300">
-              {ipo.gmp ? (
-                <>
-                  Latest <span className="tabular font-semibold text-brand-300">{formatGmpAmount(ipo.gmp)}</span> · unofficial
-                </>
-              ) : (
-                "No GMP reported"
-              )}
-            </p>
-          </div>
-          {history && history.length > 1 ? (
-            <TrendChart
-              tone="dark"
-              width={240}
-              height={160}
-              title={`GMP history for ${ipo.name}`}
-              description="Daily last reported grey market premium. Days without a reading are gaps, not zero."
-              points={history.map((p) => ({ label: p.date, value: p.premiumPaise }))}
-              valueFormatter={(v) => formatSignedPaise(v)}
-              labelFormatter={(d) => formatCalendarDate(d, { withYear: false })}
-            />
+        <section aria-labelledby="preview-documents" className="rounded-lg border border-ink-800 p-4">
+          <h3 id="preview-documents" className="mb-3 text-sm font-semibold text-paper-50">
+            Official documents
+          </h3>
+          {ipo.documents.length > 0 ? (
+            <ul className="space-y-2 text-xs text-ink-200">
+              {ipo.documents.slice(0, 4).map((d) => (
+                <li key={d.url} className="flex justify-between gap-3">
+                  <span>{DOCUMENT_LABELS[d.type]}</span>
+                  <span className="whitespace-nowrap text-ink-300">{formatDate(d.filedOn) ?? "Date not published"}</span>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <p className="text-xs text-ink-300">History not available yet.</p>
+            <p className="text-xs text-ink-300">None collected yet.</p>
           )}
         </section>
       </div>

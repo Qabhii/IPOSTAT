@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FilterIcon, NoteIcon, PeopleIcon, SearchIcon, TrendIcon } from "./icons";
+import { FilterIcon, LayersIcon, NoteIcon, SearchIcon, TrendIcon } from "./icons";
 
 type Feature = {
   title: string;
@@ -21,20 +21,20 @@ const FEATURES: Feature[] = [
     linkLabel: "Open explorer",
   },
   {
-    title: "GMP History",
-    body: "Follow unofficial grey-market premium readings over time, gaps included, on each IPO's page.",
-    Icon: TrendIcon,
+    title: "Official Filings",
+    body: "Open the draft, red herring and final prospectuses companies file with SEBI.",
+    Icon: NoteIcon,
     status: "available",
-    href: "/ipos",
-    linkLabel: "Choose an IPO",
+    href: "/ipos/filings",
+    linkLabel: "See filings",
   },
   {
-    title: "Subscription Analysis",
-    body: "See subscription by investor category, exactly as the exchanges publish it.",
-    Icon: PeopleIcon,
+    title: "Side-by-side Comparison",
+    body: "Compare dates, price, lot size and issue size of two or three IPOs.",
+    Icon: LayersIcon,
     status: "available",
-    href: "/ipos",
-    linkLabel: "Choose an IPO",
+    href: "/ipos/compare",
+    linkLabel: "Compare IPOs",
   },
   {
     title: "Advanced Screeners",
@@ -45,7 +45,7 @@ const FEATURES: Feature[] = [
   {
     title: "Research Insights",
     body: "Issue notes and research summaries.",
-    Icon: NoteIcon,
+    Icon: TrendIcon,
     status: "planned",
   },
 ];

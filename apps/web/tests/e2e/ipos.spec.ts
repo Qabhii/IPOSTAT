@@ -97,12 +97,11 @@ test("clicking an IPO opens its Research page with all sections and attribution"
   await expect(page).toHaveURL(new RegExp(`/ipos/${ALPHA}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Fixture Alpha Test Ltd" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
-  for (const name of ["Subscription by category", "Important dates", "GMP history", "Issue details", "Source and methodology"]) {
+  for (const name of ["Subscription by category", "Important dates", "Issue details", "Official documents", "Source and methodology"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole("img", { name: /GMP history for Fixture Alpha Test Ltd/ })).toBeVisible();
-  await expect(page.getByText("No reading that day")).toBeAttached();
-  await expect(page.getByRole("link", { name: /IPO Guru/ }).first()).toHaveAttribute("href", "https://www.ipoguru.in");
+  await expect(page.getByRole("link", { name: /Open Fixture Alpha Test Ltd - RHP/ })).toHaveAttribute("href", /^https:\/\/www\.sebi\.gov\.in\//);
+  await expect(page.getByRole("link", { name: /Offer documents filed with SEBI/ }).first()).toHaveAttribute("href", "https://www.sebi.gov.in/filings/public-issues.html");
 });
 
 test("keyboard navigation reaches the search input and filter links with visible focus", async ({
@@ -158,24 +157,30 @@ test("the table's scrollable region is keyboard-reachable (M2 additional correct
   await expect(region).toBeFocused();
 });
 
-test("Explorer tabs are real routes: All IPOs, GMP and Compare", async ({ page }) => {
+test("Explorer tabs are real routes: All IPOs, Official filings and Compare", async ({ page }) => {
   await page.goto("/ipos");
   const tabs = page.getByRole("navigation", { name: "IPO Explorer sections" });
   await expect(tabs.getByRole("link", { name: "All IPOs" })).toHaveAttribute("aria-current", "page");
-  await tabs.getByRole("link", { name: "GMP" }).click();
-  await expect(page).toHaveURL(/\/ipos\/gmp$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Grey market premium" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Official filings" }).click();
+  await expect(page).toHaveURL(/\/ipos\/filings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Official filings" })).toBeVisible();
   await page.getByRole("navigation", { name: "IPO Explorer sections" }).getByRole("link", { name: "Compare" }).click();
   await expect(page).toHaveURL(/\/ipos\/compare$/);
 });
 
-test("GMP tab ranks by percentage and links each IPO to its research page", async ({ page, isMobile }) => {
-  test.skip(isMobile, "table interaction checked on desktop");
-  await page.goto("/ipos/gmp");
-  const rows = page.locator("table tbody tr");
-  await expect(rows.first()).toContainText("Fixture Kilo Test Ltd"); // highest stub percentage
-  await rows.first().getByRole("link", { name: "Fixture Kilo Test Ltd", exact: true }).click();
+test("filings can be narrowed to one document type and link to the IPO record", async ({ page }) => {
+  await page.goto("/ipos/filings");
+  await page.getByRole("link", { name: "Red herring (RHP)" }).click();
+  await expect(page).toHaveURL(/stage=rhp/);
+  await expect(page.getByText("12 documents")).toBeVisible();
+  await page.getByRole("link", { name: "Fixture Kilo Test Ltd", exact: true }).click();
   await expect(page).toHaveURL(/\/ipos\/ipo_k{20}$/);
+});
+
+test("the retired grey market route is gone", async ({ page }) => {
+  expect((await page.goto("/ipos/gmp"))?.status()).toBe(404);
+  await page.goto("/ipos");
+  await expect(page.getByText(/GMP|grey market/i)).toHaveCount(0);
 });
 
 test("compare form selects IPOs and shows them side by side", async ({ page }) => {

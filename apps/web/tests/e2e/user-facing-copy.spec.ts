@@ -48,8 +48,8 @@ const PAGES: Array<{ name: string; path: string; status?: number; noFigures?: bo
   { name: "explorer provider unavailable", path: "/ipos?search=upstream-down", noFigures: true },
   { name: "explorer provider not configured", path: "/ipos?search=provider-unconfigured", noFigures: true },
   { name: "explorer API error", path: "/ipos?search=api-error", noFigures: true },
-  { name: "GMP tab", path: "/ipos/gmp" },
-  { name: "GMP tab SME", path: "/ipos/gmp?offeringType=sme" },
+  { name: "filings tab", path: "/ipos/filings" },
+  { name: "filings tab, drafts", path: "/ipos/filings?stage=draft" },
   { name: "compare empty", path: "/ipos/compare" },
   { name: "compare two", path: "/ipos/compare?a=ipo_aaaaaaaaaaaaaaaaaaaa&b=ipo_bbbbbbbbbbbbbbbbbbbb" },
   { name: "IPO detail", path: "/ipos/ipo_aaaaaaaaaaaaaaaaaaaa" },
@@ -71,11 +71,11 @@ for (const p of PAGES) {
   });
 }
 
-test("the GMP disclosure and provider attribution remain on data pages", async ({ page }) => {
+test("the official source is named on data pages, with no grey market figures", async ({ page }) => {
   for (const path of ["/", "/ipos", "/ipos/ipo_aaaaaaaaaaaaaaaaaaaa"]) {
     await page.goto(path);
-    await expect(page.getByText(/GMP .*unofficial/i).locator("visible=true").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /IPO Guru/ }).locator("visible=true").first()).toBeVisible();
+    await expect(page.getByText(/GMP|grey market/i)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Offer documents filed with SEBI/ }).locator("visible=true").first()).toBeVisible();
   }
 });
 

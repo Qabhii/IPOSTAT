@@ -6,7 +6,7 @@ export function ValueStrip() {
     {
       Icon: DatabaseIcon,
       title: "Source-attributed data",
-      body: "Every figure names its provider and when it was last updated.",
+      body: "Every figure names the official document it was read from.",
     },
     {
       Icon: LayersIcon,
@@ -15,8 +15,8 @@ export function ValueStrip() {
     },
     {
       Icon: BarsIcon,
-      title: "IPO analytics",
-      body: "Price bands, category-wise subscription and GMP history.",
+      title: "Issue details",
+      body: "Dates, price bands, issue terms and offer documents.",
     },
     {
       Icon: FilterIcon,
